@@ -112,8 +112,9 @@ function pluginCible(id, cible, horizontal, libelle) {
       ctx.setLineDash([]);
       ctx.fillStyle = color("--text");
       ctx.font = '700 10px "DM Sans", sans-serif';
-      ctx.textAlign = horizontal ? "center" : "right";
-      ctx.fillText(libelle, horizontal ? pos : zone.right, horizontal ? zone.top - 6 : pos - 5);
+      // Graphique horizontal : libellé dans la zone du graphique, à droite de la ligne (sans chevaucher la légende).
+      ctx.textAlign = horizontal ? (pos > zone.right - 70 ? "right" : "left") : "right";
+      ctx.fillText(libelle, horizontal ? pos + (pos > zone.right - 70 ? -5 : 5) : zone.right, horizontal ? zone.top + 11 : pos - 5);
       ctx.restore();
     },
   };

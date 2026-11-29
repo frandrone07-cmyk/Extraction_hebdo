@@ -1488,3 +1488,5 @@ section.card:not(.lv-replie) > :not(.card-head) { animation: lv-deplier .28s eas
 .dlg-rang { font-size: .75rem; font-weight: 700; color: var(--muted); min-width: 1.4em; text-align: right; }
 .dlg-retirer { color: var(--critique) !important; font-weight: 700; }
 @media (max-width: 700px) { .dlg-ligne { grid-template-columns: 1fr; } }
+.dlg-moderne .fg-annuler { font: inherit; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); cursor: pointer; }
+.dlg-moderne .fg-annuler:hover { background: var(--surface-soft); }
