@@ -152,7 +152,7 @@ test("mode TV : Sokhna Ci n'apparaît que sur la dernière diapositive, fait le 
   await page.reload();
   await expect(page.locator("#contenu")).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
   await page.locator("#btn-tv").click();
-  await expect(page.locator("#tv-counter")).toHaveText("1 / 10");
+  await expect(page.locator("#tv-counter")).toHaveText("1 / 12");
   await page.waitForTimeout(800);
   await expect(page.locator(".tv-sna")).toHaveCount(0); // pas d'assistante sur les diapositives ordinaires
   // Avant-dernière diapositive : le bilan, sans assistante.
@@ -161,9 +161,17 @@ test("mode TV : Sokhna Ci n'apparaît que sur la dernière diapositive, fait le 
   await expect(bilan).toContainText("Situation globale et solutions");
   expect(await bilan.locator(".bilan-solution").count()).toBeGreaterThan(0);
   await expect(page.locator(".tv-sna")).toHaveCount(0);
+  // Diapositives en direct : qualité des données puis indicateurs FARS, commentées par Sokhna Ci.
+  await page.locator('#tv-dots [data-slide-index="9"]').click();
+  await expect(page.locator("#tv-title")).toHaveText("Qualité des données (DHIS2 en direct)");
+  await expect(page.locator("#tv-stage")).toContainText("Complétude et promptitude");
+  await expect(page.locator("#tv-stage .tv-live .tv-sna-diapo")).toBeVisible();
+  await page.locator('#tv-dots [data-slide-index="10"]').click();
+  await expect(page.locator("#tv-title")).toHaveText("Indicateurs FARS (DHIS2 en direct)");
+  await expect(page.locator("#tv-stage")).toContainText("Où en sont les indicateurs ?");
   // Dernière diapositive : Sokhna Ci fait le point de situation, puis demande s'il y a des questions.
   await page.locator("#tv-dots [data-slide-index]").last().click();
-  await expect(page.locator("#tv-counter")).toHaveText("10 / 10");
+  await expect(page.locator("#tv-counter")).toHaveText("12 / 12");
   const carte = page.locator("#tv-stage .tv-sna-diapo");
   await expect(carte).toBeVisible();
   await expect(carte.locator(".tv-sna-soustitre")).toContainText("point de situation", { timeout: 20_000 });
@@ -176,13 +184,13 @@ test("mode TV : Sokhna Ci n'apparaît que sur la dernière diapositive, fait le 
   await expect(carte.locator(".tv-sna-echange.question")).toHaveText("combien de districts sont en rouge");
   await expect(carte.locator(".tv-sna-echange.reponse").first()).toContainText(/sur \d+ districts analysés, \d+ (sont|est) en rouge/);
   await expect(carte.locator(".tv-sna-etat")).toHaveText("Je vous écoute…", { timeout: 40_000 });
-  await expect(page.locator("#tv-counter")).toHaveText("10 / 10");
+  await expect(page.locator("#tv-counter")).toHaveText("12 / 12");
   // Touche Q depuis une autre diapositive : on rejoint directement Sokhna Ci.
   await page.locator('#tv-dots [data-slide-index="0"]').click();
   await expect(page.locator(".tv-sna")).toHaveCount(0);
   await page.locator("#tv-stage").click({ position: { x: 10, y: 10 } });
   await page.keyboard.press("q");
-  await expect(page.locator("#tv-counter")).toHaveText("10 / 10");
+  await expect(page.locator("#tv-counter")).toHaveText("12 / 12");
   await expect(page.locator("#tv-stage .tv-sna-diapo input")).toBeFocused({ timeout: 15_000 });
   // Quitter le mode TV retire l'assistante.
   await page.locator("#tv-close").click();

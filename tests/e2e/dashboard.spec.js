@@ -388,6 +388,7 @@ test("espace Sokhna Ci AI : conversation, visualisations, comparaison, recherche
   await ouvrirEspace(page);
   const historique = page.locator("#sna-historique");
   await expect(historique).toContainText("Bonjour, je suis Sokhna Ci");
+  await page.locator("#sna-points-tiroir summary").click(); // points d'attention repliés par défaut (moins de texte)
   await expect(page.locator(".sna-point").first()).toBeVisible();
 
   await poserEspace(page, "fais un graphique des régions");
@@ -434,6 +435,7 @@ test("espace Sokhna Ci AI : l'avatar obéit aux ordres dans sa scène, change de
   await poserEspace(page, "présente les résultats");
   await expect(page.locator("#sna-historique .sna-assistante").last()).toContainText("Salaamalekum");
 
+  await page.evaluate(() => { const r = document.querySelector(".sna-reglages"); if (r) r.open = true; });
   await page.locator("#sna-tenue").selectOption("bazin");
   await expect(page.locator("html")).toHaveAttribute("data-tenue", "bazin");
   await page.locator("#sna-avatar-bascule").click();
@@ -570,6 +572,7 @@ test("avatar 3D libre (CC0) : chargement, ordres, gestes, bouche synchronisée, 
   await expect.poll(() => page.evaluate(() => window.__sna3d.etat().assis), { timeout: 8000 }).toBeGreaterThan(0.5);
   await page.evaluate(() => document.getElementById("sna-acteur").classList.remove("assise"));
 
+  await page.evaluate(() => { const r = document.querySelector(".sna-reglages"); if (r) r.open = true; });
   await page.locator("#sna-tenue").selectOption("ankara");
   await expect(page.locator("html")).toHaveAttribute("data-tenue", "ankara");
   expect((await page.evaluate(() => window.__sna3d.lirePixels())).opaques).toBeGreaterThan(800);

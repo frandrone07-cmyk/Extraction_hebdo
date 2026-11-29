@@ -8,6 +8,7 @@ import { interpreterEntree } from "./sokhnaci-cerveau.js";
 import { construireBilan, texteBilan } from "./bilan.js";
 import { effacerMiseEnAvant, mettreEnAvant } from "./mise-en-avant.js";
 import { interrogerLLM, llmDisponible, segmentsDepuisTexteIA } from "./sokhnaci-llm.js";
+import { dialogueDiapoLive, DIAPOS_LIVE } from "./tv-live.js";
 
 const CLE_ATTENTIVE = "sokhna-ci-tv-attentive";
 const CLE_VOIX = "sokhna-ci-tv-voix";
@@ -443,6 +444,21 @@ export function creerAssistanteTV() {
       arreterLecture();
       arreterEcouteActive();
       // Diapositives ordinaires : pas d'assistante, le diaporama garde son rythme.
+      // Qualité des données et indicateurs FARS : elle entre, commente les chiffres DHIS2 du moment, puis laisse
+      // le diaporama continuer (pas de fenêtre de questions sur ces diapositives).
+      if (DIAPOS_LIVE.includes(slide.id)) {
+        arreterEcoutePassive();
+        const hoteLive = document.getElementById("tv-sna-hote");
+        if (!hoteLive) return;
+        construireCarte(hoteLive);
+        brancher3D();
+        positionX = 90;
+        acteur?.style.setProperty("--x", "90px");
+        const [dialogueLive] = await Promise.all([dialogueDiapoLive(slide.id), marcherVers(0, 1400)]);
+        if (jeton !== etat.jeton || !etat.actif) return;
+        await narrer(dialogueLive, jeton);
+        return;
+      }
       if (slide.id !== "assistante") { arreterEcoutePassive(); detruireCarte(); return; }
       const hote = document.getElementById("tv-sna-hote");
       if (!hote) return;

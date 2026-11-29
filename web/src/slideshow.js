@@ -3,6 +3,7 @@ import { afficherDistricts, afficherVueComplete, centrerDistrict, detruireCarte,
 import { afficherRegions, detruireCarteRegions, initCarteRegions, mettreEnEvidenceRegion } from "./region-map.js";
 import { ouvrirFicheDistrict } from "./drawer.js";
 import { bilanHtml } from "./bilan.js";
+import { dessinerDiapoLive, diapoLiveHtml, DIAPOS_LIVE } from "./tv-live.js";
 
 const DEFINITIONS = [
   { id: "synth", title: "Synthèse nationale", description: "Les indicateurs clés de l’extraction sélectionnée." },
@@ -14,6 +15,8 @@ const DEFINITIONS = [
   { id: "tabreg", title: "Synthèse région et période", description: "Vue consolidée des territoires et périodes DHIS2." },
   { id: "evo", title: "Évolution par date d’extraction", description: "Tendance nationale et régionale entre les extractions." },
   { id: "bilan", title: "Situation globale et solutions", description: "Bilan, formulaires sans données et actions proposées." },
+  { id: "qualite", title: "Qualité des données (DHIS2 en direct)", description: "Complétude et promptitude par formulaire, commentées par Sokhna Ci." },
+  { id: "fars", title: "Indicateurs FARS (DHIS2 en direct)", description: "Cibles atteintes et indicateurs à rattraper, commentés par Sokhna Ci." },
   { id: "assistante", title: "Sokhna Ci : situation et questions", description: "Sokhna Ci fait le point et répond aux questions." },
 ];
 const REDUIT = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -136,6 +139,8 @@ function slideMarkup(id) {
     tabreg: `<div class="tv-slide-head"><span class="eyebrow">SYNTHÈSE CROISÉE</span><h1>Région et période</h1><p>Lecture de l’extraction ${escapeHtml(data.semaineCle)} sur ${escapeHtml(data.selection.periode)}.</p></div><div class="tv-layout tv-half"><article class="card"><h2>Synthèse par région</h2><div class="table-scroll"><table><thead><tr><th>Région</th><th>Taux moyen</th><th>Critiques</th></tr></thead><tbody>${data.toutesRegions.map((region) => `<tr><td>${escapeHtml(labelRegion(region.nom))}</td><td>${pct(region.tauxMoyen)}</td><td class="cell-critique">${region.nbCritique}</td></tr>`).join("")}</tbody></table></div></article><article class="card"><h2>Taux moyen par période</h2><div class="chartbox tv-chart"><canvas id="tv-chart-period"></canvas></div></article></div>`,
     assistante: `<div class="tv-slide-head"><span class="eyebrow">ÉCHANGE AVEC SOKHNA CI</span><h1>Point de situation et questions</h1><p>Posez vos questions à voix haute, au clavier (touche Q) ou avec le micro.</p></div><div class="tv-sna-hote" id="tv-sna-hote"></div>`,
     bilan: bilanHtml(data, { id: "tv", niveau: 1, libelleDate: data.semaineLibelle }),
+    qualite: diapoLiveHtml("qualite"),
+    fars: diapoLiveHtml("fars"),
     evo: `<div class="tv-slide-head"><span class="eyebrow">SUIVI DANS LE TEMPS</span><h1>Évolution par date d’extraction</h1><p>Comparaison des 14 régions au fil des extractions hebdomadaires.</p></div><article class="card tv-chart-card"><div class="chartbox tv-chart-large"><canvas id="tv-chart-evolution"></canvas></div></article>`,
   };
   return `<section class="tv-slide" aria-label="${escapeHtml(DEFINITIONS.find((slide) => slide.id === id)?.title || "Diapositive")}">${titles[id]}</section>`;
@@ -195,6 +200,8 @@ function drawSlide(id) {
     }
     const ordered = [...periods.entries()].sort(([a], [b]) => a.localeCompare(b));
     grapheBarres("tv-chart-period", ordered.map(([, item]) => item.label), ordered.map(([, item]) => average(item.values)), { statut: true, seuils: data.seuils, etiquettes: true });
+  } else if (DIAPOS_LIVE.includes(id)) {
+    dessinerDiapoLive(id);
   } else if (id === "evo") {
     grapheLigne("tv-chart-evolution", weeks, data.evolution.par_region.map((series) => ({ label: labelRegion(series.region), data: series.valeurs })), { pointOnlyTooltip: true });
   }

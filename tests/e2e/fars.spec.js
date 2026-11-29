@@ -205,7 +205,7 @@ test("Sokhna Ci analyse les indicateurs FARS en direct et montre le tableau du c
   await page.getByRole("tab", { name: "Sokhna Ci AI" }).click();
   await page.locator("#sna-question").fill("situation des indicateurs FARS");
   await page.locator("#sna-question").press("Enter");
-  const reponse = page.locator("#sna").getByText(/indicateurs FARS suivis, sur Septembre 2026 à Octobre 2026/);
+  const reponse = page.locator("#sna-historique").getByText(/indicateurs FARS suivis, sur Septembre 2026 à Octobre 2026/).first();
   await expect(reponse).toBeVisible({ timeout: 20_000 });
   await expect(page.locator("#sna .sna-tableau").last()).toContainText("Taux de couverture en CPN1");
   await expect(page.locator("#sna .sna-tableau").last()).toContainText("proche de la cible");

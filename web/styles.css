@@ -1490,3 +1490,57 @@ section.card:not(.lv-replie) > :not(.card-head) { animation: lv-deplier .28s eas
 @media (max-width: 700px) { .dlg-ligne { grid-template-columns: 1fr; } }
 .dlg-moderne .fg-annuler { font: inherit; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); cursor: pointer; }
 .dlg-moderne .fg-annuler:hover { background: var(--surface-soft); }
+
+/* Mode TV : diapositives en direct (qualité des données, indicateurs FARS) avec Sokhna Ci qui commente */
+.tv-live { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(300px, .8fr); gap: 20px; align-items: start; }
+.tv-live-donnees { display: grid; gap: 16px; min-width: 0; }
+.tv-live-donnees .tv-chart-card h2 { font-size: clamp(15px, 1.2vw, 20px); margin: 0 0 8px; }
+.tv-live .tv-sna.tv-sna-diapo { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; height: min(70vh, 760px); gap: 12px; }
+.tv-live .tv-sna.tv-sna-diapo .tv-sna-corps { grid-template-rows: auto auto; }
+.tv-live .tv-sna-echanges, .tv-live .tv-sna-form { display: none; }
+.tv-live .tv-sna.tv-sna-diapo .tv-sna-soustitre { font-size: clamp(16px, 1.3vw, 22px); }
+@media (max-width: 1100px) { .tv-live { grid-template-columns: 1fr; } .tv-live .tv-sna.tv-sna-diapo { height: 420px; } }
+
+/* Sokhna Ci AI — page modernisée : grande scène, sous-titres, réglages repliés, raccourcis compacts */
+.sna-v2 .sna-hero { align-items: center; }
+.sna-v2 .sna-hero h2 { margin: 2px 0 0; }
+.sna-hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.sna-reglages { position: relative; }
+.sna-reglages > summary { list-style: none; cursor: pointer; min-height: 38px; display: inline-flex; align-items: center; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font-weight: 700; font-size: 13px; }
+.sna-reglages > summary::-webkit-details-marker { display: none; }
+.sna-reglages[open] > summary { border-color: var(--primary); background: var(--primary-soft); }
+.sna-reglages-panneau { position: absolute; right: 0; top: calc(100% + 8px); z-index: 40; width: min(380px, 90vw); padding: 14px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); box-shadow: 0 18px 40px rgb(0 0 0 / .18); display: flex; flex-wrap: wrap; gap: 8px; }
+.sna-v2 .sna-grille { grid-template-columns: minmax(0, 1.25fr) minmax(340px, 1fr); align-items: stretch; }
+.sna-v2 .sna-avatar-zone { padding: 0; overflow: hidden; }
+.sna-v2 .sna-scene { height: clamp(480px, calc(100vh - 230px), 820px); border-radius: inherit; }
+.sna-v2 .sna-conversation { display: grid; grid-template-rows: minmax(0, 1fr) auto auto auto; height: clamp(480px, calc(100vh - 230px), 820px); }
+.sna-v2 .sna-historique { max-height: none; min-height: 0; }
+.sna-sous-titre { position: absolute; left: 50%; bottom: 84px; z-index: 6; transform: translateX(-50%); width: min(88%, 640px); margin: 0; padding: 0; color: #fff; font: 700 clamp(15px, 1.25vw, 20px)/1.35 "DM Sans", sans-serif; text-align: center; text-shadow: 0 2px 10px rgb(0 0 0 / .55); pointer-events: none; }
+.sna-sous-titre:not(:empty) { padding: 10px 16px; border-radius: 14px; background: rgb(10 30 30 / .55); backdrop-filter: blur(6px); animation: lv-deplier .25s ease both; }
+.sna-scene-actions { position: absolute; left: 50%; bottom: 18px; z-index: 7; transform: translateX(-50%); display: flex; gap: 12px; }
+.sna-rond { width: 52px; height: 52px; border-radius: 50%; border: 1px solid rgb(255 255 255 / .5); background: rgb(255 255 255 / .9); color: #12312c; display: inline-grid; place-items: center; cursor: pointer; box-shadow: 0 8px 22px rgb(0 0 0 / .2); transition: transform .15s; }
+.sna-rond:hover { transform: translateY(-2px) scale(1.04); }
+.sna-rond svg { width: 22px; height: 22px; }
+.sna-rond.sna-bouton-micro[aria-pressed="true"] { background: #c2362b; color: #fff; animation: sok-micro 1s ease-in-out infinite alternate; }
+.sna-v2 .sna-badge { top: 14px; left: 14px; }
+.sna-raccourcis { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); }
+.sna-v2 .sna-competences { display: flex; flex-wrap: wrap; gap: 8px; grid-template-columns: none; }
+.sna-v2 .sna-competence { min-height: 36px; padding: 0 14px; border-radius: 999px; }
+.sna-v2 .sna-competence span { display: none; }
+.sna-v2 .sna-rapports { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 0; border: 0; background: none; }
+.sna-v2 .sna-rapports > span { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.sna-v2 .sna-rapports .sna-note:empty { display: none; }
+.sna-points-tiroir { border: 1px solid var(--border); border-radius: 18px; background: var(--surface); padding: 0 14px; }
+.sna-points-tiroir > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; min-height: 52px; font: 700 16px Manrope, sans-serif; }
+.sna-points-tiroir > summary::after { content: "⌄"; margin-left: auto; transition: transform .2s; }
+.sna-points-tiroir[open] > summary::after { transform: rotate(180deg); }
+.sna-points-tiroir > summary b:not(:empty) { font-size: 12px; padding: 1px 9px; border-radius: 999px; background: var(--critique); color: #fff; }
+.sna-points-tiroir[open] .sna-points { padding-bottom: 14px; }
+@media (max-width: 980px) {
+  .sna-v2 .sna-grille { grid-template-columns: minmax(0, 1fr); }
+  .sna-v2 .sna-scene { height: clamp(380px, 60vh, 560px); }
+  .sna-v2 .sna-conversation { height: auto; }
+  .sna-v2 .sna-historique { max-height: 60vh; }
+}
+.sna-v2 .sna-acteur { width: min(420px, 62vh); height: min(420px, 62vh); margin-left: calc(min(420px, 62vh) / -2); bottom: 12%; }
+@media (max-width: 980px) { .sna-v2 .sna-acteur { width: 300px; height: 300px; margin-left: -150px; } }

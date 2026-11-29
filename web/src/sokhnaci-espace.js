@@ -72,17 +72,23 @@ function sauvegarder() {
 
 // ------------------------------------------------------------------ gabarit
 export function renderEspace() {
-  return `<div class="page-stack sna" id="sna">
+  return `<div class="page-stack sna sna-v2" id="sna">
     <header class="sna-hero">
-      <div>
-        <p class="eyebrow">${ICONES.etincelle} Assistante virtuelle</p>
-        <h2>Sokhna Ci <span class="sna-ai">AI</span></h2>
-        <p class="sna-lede">Parlez-moi ou écrivez-moi : j’analyse, je compare, je visualise et je rédige vos rapports à partir des données DHIS2. Tout reste dans votre navigateur.</p>
-      </div>
-      <div class="sna-niveau" role="group" aria-label="Niveau d’explication">
-        <span>Explications</span>
-        <button type="button" data-niveau="simple">Simples</button>
-        <button type="button" data-niveau="expert">Expert</button>
+      <div><p class="eyebrow">${ICONES.etincelle} Assistante virtuelle</p><h2>Sokhna Ci <span class="sna-ai">AI</span></h2></div>
+      <div class="sna-hero-actions">
+        <div class="sna-niveau" role="group" aria-label="Niveau d’explication">
+          <button type="button" data-niveau="simple">Simple</button>
+          <button type="button" data-niveau="expert">Expert</button>
+        </div>
+        <details class="sna-reglages"><summary>⚙ Réglages</summary>
+          <div class="sna-reglages-panneau sna-controles">
+            <button type="button" id="sna-avatar-bascule" aria-pressed="true">Avatar activé</button>
+            <button type="button" id="sna-3d-bascule" aria-pressed="false" title="Passer de l’avatar 3D à l’illustration 2D">Avatar 3D</button>
+            <label>Tenue <select id="sna-tenue" aria-label="Tenue de Sokhna Ci">${TENUES.map((t) => `<option value="${t.id}">${t.libelle}</option>`).join("")}</select></label>
+            <label class="sna-volume">${ICONES.volume}<span class="sna-sr">Volume</span><input id="sna-volume" type="range" min="0" max="100" step="5" aria-label="Volume de la voix"></label>
+            <button type="button" id="sna-continu" aria-pressed="false" title="Le micro se réactive après chaque réponse, jusqu’à ce que vous l’arrêtiez">Conversation continue</button>
+          </div>
+        </details>
       </div>
     </header>
     <div class="sna-grille">
@@ -93,19 +99,15 @@ export function renderEspace() {
           <div class="sna-ombre" aria-hidden="true"></div>
           <div class="sna-acteur" id="sna-acteur"></div>
           <p class="sna-badge" role="status" id="sna-badge">Disponible</p>
+          <p class="sna-sous-titre" id="sna-sous-titre" aria-hidden="true"></p>
+          <div class="sna-scene-actions">
+            <button type="button" id="sna-micro" class="sna-bouton-micro sna-rond" aria-pressed="false" aria-label="Parler à Sokhna Ci" title="Parler">${ICONES.micro}</button>
+            <button type="button" id="sna-interrompre" class="sna-rond" aria-label="Interrompre" title="Interrompre (Échap)">${ICONES.stop}</button>
+          </div>
         </div>
-        <ul class="sna-indicateurs" aria-label="État de l’assistante">
+        <ul class="sna-indicateurs sna-sr" aria-label="État de l’assistante">
           <li data-indicateur="ecoute">Écoute</li><li data-indicateur="reflechit">Réflexion</li><li data-indicateur="parle">Parole</li><li data-indicateur="chargement">Chargement</li>
         </ul>
-        <div class="sna-controles">
-          <button type="button" id="sna-avatar-bascule" aria-pressed="true">Avatar activé</button>
-          <button type="button" id="sna-3d-bascule" aria-pressed="false" title="Passer de l’avatar 3D à l’illustration 2D">Avatar 3D</button>
-          <label>Tenue <select id="sna-tenue" aria-label="Tenue de Sokhna Ci">${TENUES.map((t) => `<option value="${t.id}">${t.libelle}</option>`).join("")}</select></label>
-          <label class="sna-volume">${ICONES.volume}<span class="sna-sr">Volume</span><input id="sna-volume" type="range" min="0" max="100" step="5" aria-label="Volume de la voix"></label>
-          <button type="button" id="sna-micro" class="sna-bouton-micro" aria-pressed="false">${ICONES.micro} Micro</button>
-          <button type="button" id="sna-continu" aria-pressed="false" title="Le micro se réactive après chaque réponse, jusqu’à ce que vous l’arrêtiez">Conversation continue</button>
-          <button type="button" id="sna-interrompre">${ICONES.stop} Interrompre</button>
-        </div>
       </section>
       <section class="sna-carte sna-conversation" aria-label="Conversation avec Sokhna Ci">
         <div class="sna-historique" id="sna-historique" role="log" aria-live="polite" tabindex="0"></div>
@@ -113,7 +115,7 @@ export function renderEspace() {
         <form class="sna-barre" id="sna-barre" autocomplete="off">
           <div class="sna-barre-ligne">
             <button type="button" class="sna-icone" id="sna-plus" aria-haspopup="true" aria-expanded="false" aria-label="Plus d’actions">${ICONES.plus}</button>
-            <input type="text" id="sna-question" name="question" maxlength="240" placeholder="Posez une question, demandez une analyse, un graphique ou un rapport…" aria-label="Votre question">
+            <input type="text" id="sna-question" name="question" maxlength="240" placeholder="Votre question…" aria-label="Votre question">
             <button type="button" class="sna-icone sna-bouton-micro" id="sna-micro2" aria-label="Poser la question à voix haute" aria-pressed="false">${ICONES.micro}</button>
             <button type="submit" class="sna-envoyer">${ICONES.envoi}<span>Envoyer</span></button>
           </div>
@@ -127,18 +129,16 @@ export function renderEspace() {
         </form>
         <div class="sna-outils">
           <button type="button" id="sna-nouvelle">Nouvelle conversation</button>
-          <button type="button" id="sna-exporter-conv">Exporter la conversation</button>
-          <span id="sna-confidentialite">Conversation enregistrée uniquement sur cet appareil.</span>
+          <button type="button" id="sna-exporter-conv">Exporter</button>
+          <span id="sna-confidentialite" class="sna-sr">Conversation enregistrée uniquement sur cet appareil.</span>
         </div>
       </section>
     </div>
-    <section class="sna-section" aria-labelledby="sna-t-points"><h3 id="sna-t-points">Points d’attention</h3><div class="sna-points" id="sna-points"></div></section>
-    <section class="sna-section" aria-labelledby="sna-t-comp"><h3 id="sna-t-comp">Compétences</h3><div class="sna-competences" id="sna-competences"></div></section>
-    <section class="sna-section" id="sna-rapports" aria-labelledby="sna-t-rap"><h3 id="sna-t-rap">Rapports</h3>
-      <div class="sna-rapports"><p>Rapport complet (synthèse, analyse, priorités, régions, formulaires, évolution, sources).</p>
-        <div><button type="button" data-rapport="word">Word</button><button type="button" data-rapport="pdf">PDF</button><button type="button" data-rapport="excel">Excel</button></div>
-        <p class="sna-note" id="sna-note-rapport" role="status"></p></div>
+    <section class="sna-raccourcis" id="sna-rapports" aria-label="Raccourcis">
+      <div class="sna-competences" id="sna-competences"></div>
+      <div class="sna-rapports"><span>Rapport</span><button type="button" data-rapport="word">Word</button><button type="button" data-rapport="pdf">PDF</button><button type="button" data-rapport="excel">Excel</button><p class="sna-note" id="sna-note-rapport" role="status"></p></div>
     </section>
+    <details class="sna-section sna-points-tiroir" id="sna-points-tiroir"><summary><span>Points d’attention</span> <b id="sna-points-nb"></b></summary><div class="sna-points" id="sna-points"></div></details>
   </div>`;
 }
 
@@ -176,7 +176,8 @@ export function apresRenduEspace(modele, theme) {
   }
   activer3D(racine);
   racine.querySelector("#sna-points").innerHTML = pointsAttention(modele).map((p, i) => `<article class="sna-point sna-${p.gravite}"><h4>${echapper(versAffichage(p.titre))}</h4><p>${echapper(versAffichage(p.detail))}</p><button type="button" data-q="${echapper(p.question)}">Détailler</button></article>`).join("") || '<p class="sna-vide">Rien d’anormal à signaler pour cette sélection.</p>';
-  racine.querySelector("#sna-competences").innerHTML = COMPETENCES.map((c) => `<button type="button" class="sna-competence" data-q="${echapper(c.q)}"><strong>${c.titre}</strong><span>${c.texte}</span></button>`).join("");
+  racine.querySelector("#sna-competences").innerHTML = COMPETENCES.map((c) => `<button type="button" class="sna-competence" data-q="${echapper(c.q)}" title="${echapper(c.texte)}"><strong>${c.titre}</strong></button>`).join("");
+  racine.querySelector("#sna-points-nb").textContent = String(racine.querySelectorAll("#sna-points .sna-point").length || "");
   racine.querySelector("#sna-volume").value = String(Math.round(etat.preferences.volume * 100));
   racine.querySelector("#sna-tenue").value = etat.preferences.tenue;
   const micro = reconnaissanceDisponible();
@@ -350,7 +351,7 @@ function installerEcouteursGlobaux() {
     if (type === "etat") definirIndicateur(nouvelEtat === "prepare" ? "reflechit" : nouvelEtat);
     if (type === "phrase") surlignerPhrase(index);
     if (type === "voix") { etat.chargement = /pr[ée]pare/i.test(texte || "") && !/pr[êe]te/i.test(texte || ""); majIndicateurs(); }
-    if (type === "fin") continuerSiBesoin();
+    if (type === "fin") { const st = document.getElementById("sna-sous-titre"); if (st) st.textContent = ""; continuerSiBesoin(); }
   });
   window.addEventListener("pointermove", (evenement) => { scene.pointeurX = evenement.clientX; }, { passive: true });
   document.addEventListener("keydown", (evenement) => { if (evenement.key === "Escape" && document.getElementById("sna")) interrompre(); });
@@ -363,6 +364,7 @@ function definirIndicateur(valeur) {
   document.getElementById("sna-acteur")?.classList.toggle("reflechit", valeur === "reflechit");
   majIndicateurs();
 }
+const REDUIT_MOUVEMENT = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 const LIBELLES = { attente: "Disponible", ecoute: "Je vous écoute…", reflechit: "Je réfléchis…", parle: "Je parle", chargement: "Chargement…" };
 function majIndicateurs() {
   const racine = document.getElementById("sna");
@@ -461,15 +463,20 @@ function interrompre() {
   document.getElementById("sna")?.classList.remove("conversation-continue");
   arreterScene();
   definirIndicateur("attente");
+  const sousTitre = document.getElementById("sna-sous-titre");
+  if (sousTitre) sousTitre.textContent = "";
 }
 
 function surlignerPhrase(index) {
   const racine = document.getElementById("sna-historique");
   if (!racine) return;
   racine.querySelectorAll(".sok-phrase.actif").forEach((e) => e.classList.remove("actif"));
-  if (index === null || index === undefined || !etat.lecture) return;
+  const sousTitre = document.getElementById("sna-sous-titre");
+  if (index === null || index === undefined || !etat.lecture) { if (sousTitre) sousTitre.textContent = ""; return; }
   const phrase = racine.querySelector(`[data-index="${etat.lecture.index}"] .sok-phrase[data-i="${index}"]`);
   phrase?.classList.add("actif");
+  // Sous-titre sur la scène : la phrase en cours, lisible sans regarder la conversation.
+  if (sousTitre) sousTitre.textContent = phrase?.textContent || "";
   phrase?.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
 
@@ -749,6 +756,8 @@ function executerCommandeScene(commande) {
 function presenterResultats() {
   const points = [...document.querySelectorAll("#sna-points .sna-point")];
   points.forEach((p, i) => setTimeout(() => { p.classList.add("sna-mise-en-avant"); setTimeout(() => p.classList.remove("sna-mise-en-avant"), 2600); }, 700 + i * 2800));
+  const tiroir = document.getElementById("sna-points-tiroir");
+  if (tiroir) tiroir.open = true;
   document.getElementById("sna-points")?.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
@@ -764,6 +773,22 @@ function boucleScene(maintenant) {
     const zone = racine.querySelector(".sna-scene").getBoundingClientRect();
     scene.cible = Math.max(-limite, Math.min(limite, scene.pointeurX - (zone.left + zone.width / 2)));
   }
+  const parle = acteur.classList.contains("speaking");
+  const libre = !acteur.classList.contains("assise") && !acteur.classList.contains("danse") && !REDUIT_MOUVEMENT;
+  if ((scene.mode === "arret" || scene.mode === "expose") && parle && libre) {
+    scene.mode = "expose";
+    if (Math.abs(scene.cible - scene.x) < 4) {
+      scene.pause = (scene.pause ?? 1.6) - dt;
+      if (scene.pause <= 0) {
+        const pas = (0.25 + Math.random() * 0.35) * limite * (Math.random() < 0.5 ? -1 : 1);
+        scene.cible = Math.max(-limite * 0.6, Math.min(limite * 0.6, scene.x + pas));
+        scene.pause = 2.2 + Math.random() * 2.4;
+      }
+    }
+  } else if (scene.mode === "expose" && !parle) {
+    scene.pause = (scene.pause ?? 0) - dt;
+    if (scene.pause <= -1.2) { scene.mode = "va"; scene.cible = 0; scene.pause = 1.6; }
+  }
   if (scene.mode === "patrouille" && Math.abs(scene.cible - scene.x) < 4) {
     scene.attente -= dt;
     if (scene.attente <= 0) { scene.cible = (Math.random() * 2 - 1) * limite; scene.attente = 1 + Math.random() * 1.5; scene.echelleCible = 0.95 + Math.random() * 0.25; }
@@ -772,7 +797,7 @@ function boucleScene(maintenant) {
   const marche = Math.abs(ecart) > 3 && !acteur.classList.contains("assise");
   if (marche) {
     scene.sens = ecart > 0 ? 1 : -1;
-    scene.x += Math.sign(ecart) * Math.min(Math.abs(ecart), 130 * dt);
+    scene.x += Math.sign(ecart) * Math.min(Math.abs(ecart), (scene.mode === "expose" ? 85 : 130) * dt);
   } else if (scene.mode === "va") scene.mode = "arret";
   scene.echelle += (scene.echelleCible - scene.echelle) * Math.min(1, dt * 2.5);
   acteur.classList.toggle("walking", marche || Math.abs(scene.echelleCible - scene.echelle) > 0.02);
