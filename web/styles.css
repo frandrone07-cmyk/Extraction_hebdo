@@ -1544,3 +1544,7 @@ section.card:not(.lv-replie) > :not(.card-head) { animation: lv-deplier .28s eas
 }
 .sna-v2 .sna-acteur { width: min(420px, 62vh); height: min(420px, 62vh); margin-left: calc(min(420px, 62vh) / -2); bottom: 12%; }
 @media (max-width: 980px) { .sna-v2 .sna-acteur { width: 300px; height: 300px; margin-left: -150px; } }
+/* Sous-titre de la scène : centré sans transformation (l'animation d'apparition ne le décale plus). */
+.sna-sous-titre { left: 6%; right: 6%; width: auto; max-width: 680px; margin: 0 auto; transform: none; }
+.sna-sous-titre:not(:empty) { animation: sna-sous-titre .25s ease both; }
+@keyframes sna-sous-titre { from { opacity: 0; } to { opacity: 1; } }
