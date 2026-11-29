@@ -26,9 +26,9 @@ let dernier = null; // dernières données calculées (exports, résumé pour So
 let generation = 0;
 let formulaireDistricts = "tous"; // tableau mensuel/annuel par district : un formulaire ou tous
 let anneeDistricts = null;
-let validationPeriode = "dernier"; // règles de validation : dernier mois de la sélection, ou toute la sélection
 let formulaireAberrantes = null;
-let exhaustivitePeriode = "dernier"; // exhaustivité : dernier mois de la sélection, ou toute la sélection
+// Mois cochés pour l'exhaustivité (« exh ») et les règles de validation (« val ») ; vide = dernier mois de la sélection.
+const moisChoisis = { exh: [], val: [] };
 
 const cellule = (v, rendu = nombre) => (v === null || v === undefined ? `<td class="live-nd">${NON_DISPONIBLE}</td>` : `<td>${rendu(v)}</td>`);
 const celluleTaux = (v) => (v === null || v === undefined ? `<td class="live-nd" data-v="">${NON_DISPONIBLE}</td>` : `<td data-v="${v}">${barreCellule(v, statutTaux(v), { libelle: pourcent(v) })}</td>`);
@@ -52,12 +52,12 @@ export function monterQualite(racine) {
     if (ligne && e.target === ligne && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); ligne.click(); }
   });
   racine.addEventListener("change", (e) => {
+    if (e.target.dataset.moisTous !== undefined) { e.target.closest(".ql-mois").querySelectorAll("[data-mois]").forEach((c) => { c.checked = e.target.checked; }); majChoixMois(e.target.closest(".ql-mois")); return; }
+    if (e.target.dataset.mois !== undefined) { majChoixMois(e.target.closest(".ql-mois")); return; }
     if (!dernier || !e.target.dataset?.ql) return;
     if (e.target.dataset.ql === "formulaire") formulaireDistricts = e.target.value;
     if (e.target.dataset.ql === "annee") anneeDistricts = Number(e.target.value);
-    if (e.target.dataset.ql === "validation-periode") { validationPeriode = e.target.value; lancerValidation(dernier, generation); return; }
     if (e.target.dataset.ql === "aberrantes-formulaire") { formulaireAberrantes = e.target.value; return; }
-    if (e.target.dataset.ql === "exhaustivite-periode") { exhaustivitePeriode = e.target.value; lancerExhaustivite(dernier, generation); return; }
     dessinerDistricts(dernier, generation);
   });
   charger(racine);
@@ -118,9 +118,9 @@ function chiffresCles(d) {
   const sansRapport = unitesSansRapport(d.lignes).length;
   const sur = `moyenne des ${m.formulaires} formulaire${m.formulaires > 1 ? "s" : ""}`;
   return `<section class="grid lv-kpis lv-kpis5" aria-label="Chiffres clés de la qualité des données">
-    ${carteChiffre({ titre: "Exhaustivité des rapports (complétude)", valeur: pourcent(m.completude), note: `niveau formulaire · reçus ÷ attendus · ${sur}`, statut: statutTaux(m.completude), pourJauge: m.completude })}
+    ${carteChiffre({ titre: "Complétude (taux moyen)", valeur: pourcent(m.completude), note: `${sur} · rapports reçus ÷ attendus`, statut: statutTaux(m.completude), pourJauge: m.completude })}
     ${carteChiffre({ titre: "Promptitude (taux moyen)", valeur: pourcent(m.promptitude), note: `${sur} · à temps ÷ attendus`, statut: statutTaux(m.promptitude), pourJauge: m.promptitude })}
-    ${carteChiffre({ titre: "Exhaustivité des données (champs)", valeur: `<span id="ql-kpi-exh">…</span>`, note: `<span id="ql-kpi-exh-note">Calcul en cours : niveau champs · cases remplies ÷ cases des rapports reçus</span>`, statut: "inconnu", pourJauge: 0, id: "ql-kpi-exhaustivite" })}
+    ${carteChiffre({ titre: "Exhaustivité (taux moyen)", valeur: `<span id="ql-kpi-exh">…</span>`, note: `<span id="ql-kpi-exh-note">Calcul en cours : cases remplies ÷ cases des rapports reçus</span>`, statut: "inconnu", pourJauge: 0, id: "ql-kpi-exhaustivite" })}
     ${carteChiffre({ titre: "Rapports manquants", valeur: total.a ? nombre(total.a - total.r, 0) : NON_DISPONIBLE, note: `${sansRapport} unité${sansRapport > 1 ? "s" : ""} sans aucun rapport`, statut: total.a - total.r > 0 ? (m.completude < 70 ? "critique" : "surveiller") : "conforme", icone: "⌛" })}
     ${carteChiffre({ titre: "Règles de validation", valeur: `<span id="ql-kpi-violations">…</span>`, note: `<span id="ql-kpi-violations-note">Contrôle en cours</span>`, statut: "inconnu", icone: "✓", id: "ql-kpi-validation" })}
   </section>`;
@@ -139,15 +139,15 @@ function rendu(d, enteteFormulaires) {
     ${enteteFormulaires}
     <p class="note">Sélection : ${echapper(resumeFiltres(etat))} · ${d.periodes.length} période${d.periodes.length > 1 ? "s" : ""} (${echapper(libellePeriode(d.periodes[0]))}${d.periodes.length > 1 ? ` à ${echapper(libellePeriode(d.periodes.at(-1)))}` : ""}). DHIS2 ${echapper(meta.sante.version || "")}.</p>
     ${chiffresCles(d)}
-    <section class="card"><div class="card-head"><div><h2>Exhaustivité des rapports et des données, promptitude, par formulaire</h2><p class="card-subtitle">Rapports attendus, reçus, reçus à temps et manquants (unités affichées : ${echapper(niveau)}, périodes cumulées). Cliquez sur un en-tête pour trier, sur une ligne pour le détail de l’exhaustivité des données (parties et champs du formulaire).</p></div>
-      <div class="ql-outils"><label class="fg-champ">Exhaustivité sur <select data-ql="exhaustivite-periode"><option value="dernier" ${exhaustivitePeriode === "dernier" ? "selected" : ""}>Dernier mois de la sélection</option><option value="tout" ${exhaustivitePeriode === "tout" ? "selected" : ""}>Toute la sélection (plus long)</option></select></label></div></div>
-      <div class="table-scroll"><table id="ql-synthese" data-table="synthese"><thead><tr>${["Formulaire", "Attendus", "Reçus", "À temps", "Exh. rapports (complétude)", "Promptitude", "Exh. données (champs)", "Manquants"].map(enteteTriable).join("")}</tr></thead>
-      <tbody>${synthese.map((s) => `<tr data-detail-exh="${s.formulaireUid}" tabindex="0" title="Voir l’exhaustivité des données par partie et par champ"><th scope="row">${echapper(s.formulaire)} <span class="ql-detail-lien" aria-hidden="true">Détail ›</span></th>${celluleNombre(s.attendus)}${celluleNombre(s.recus)}${celluleNombre(s.aTemps)}${celluleTaux(s.completude)}${celluleTaux(s.promptitude)}<td data-exh="${s.formulaireUid}" data-v=""><span class="live-chargement">calcul…</span></td>${celluleNombre(s.manquants)}</tr>`).join("")}</tbody>
+    <section class="card"><div class="card-head"><div><h2>Complétude, promptitude et exhaustivité par formulaire</h2><p class="card-subtitle">Rapports attendus, reçus, reçus à temps et manquants (unités affichées : ${echapper(niveau)}, périodes cumulées). Cliquez sur un en-tête pour trier, sur une ligne pour le détail de l’exhaustivité (parties et champs du formulaire).</p></div>
+      <div class="ql-outils">${choixMois(d, "exh", "Exhaustivité sur")}</div></div>
+      <div class="table-scroll"><table id="ql-synthese" data-table="synthese"><thead><tr>${["Formulaire", "Attendus", "Reçus", "À temps", "Complétude", "Promptitude", "Exhaustivité", "Manquants"].map(enteteTriable).join("")}</tr></thead>
+      <tbody>${synthese.map((s) => `<tr data-detail-exh="${s.formulaireUid}" tabindex="0" title="Voir l’exhaustivité par partie et par champ"><th scope="row">${echapper(s.formulaire)} <span class="ql-detail-lien" aria-hidden="true">Détail ›</span></th>${celluleNombre(s.attendus)}${celluleNombre(s.recus)}${celluleNombre(s.aTemps)}${celluleTaux(s.completude)}${celluleTaux(s.promptitude)}<td data-exh="${s.formulaireUid}" data-v=""><span class="live-chargement">calcul…</span></td>${celluleNombre(s.manquants)}</tr>`).join("")}</tbody>
       <tfoot><tr><th scope="row">Taux moyen (${synthese.length} formulaire${synthese.length > 1 ? "s" : ""})</th><td></td><td></td><td></td>${celluleTaux(tauxMoyens(synthese).completude)}${celluleTaux(tauxMoyens(synthese).promptitude)}<td id="ql-exh-moyenne"><span class="live-chargement">calcul…</span></td><td></td></tr></tfoot></table></div>
-      <details class="ql-methode"><summary>Comment ces taux sont-ils calculés ?</summary><p>L’exhaustivité se mesure à deux niveaux :</p><ul>
-        <li><b>Exhaustivité des rapports — niveau formulaire (complétude)</b> : chaque structure attendue a-t-elle soumis son rapport ? Rapports reçus ÷ rapports attendus × 100 (DHIS2 « Reporting rate »).</li>
+      <details class="ql-methode"><summary>Comment ces taux sont-ils calculés ?</summary><ul>
+        <li><b>Complétude</b> : chaque structure attendue a-t-elle envoyé son rapport ? Rapports reçus ÷ rapports attendus × 100 (DHIS2 « Reporting rate »).</li>
         <li><b>Promptitude</b> = rapports reçus à temps ÷ rapports attendus × 100 (DHIS2 « Reporting rate on time »).</li>
-        <li><b>Exhaustivité des données — niveau champs</b> : toutes les parties et cases des rapports reçus sont-elles renseignées ? Cases remplies ÷ cases des rapports reçus × 100, sur tous les champs du formulaire que DHIS2 sait compter (nombres et « Oui / Non »), uniquement dans les structures qui ont envoyé le formulaire. Le détail par partie (section) et par champ s’ouvre en cliquant sur la ligne du formulaire. DHIS2 n’enregistre pas les zéros (sauf éléments réglés pour les garder) : une case laissée vide parce que la valeur est 0 compte comme non remplie.</li>
+        <li><b>Exhaustivité</b> : toutes les parties et cases des rapports reçus sont-elles remplies ? Cases remplies ÷ cases des rapports reçus × 100, sur tous les champs du formulaire que DHIS2 sait compter (nombres et « Oui / Non »), uniquement dans les structures qui ont envoyé le formulaire. Le détail par partie (section) et par champ s’ouvre en cliquant sur la ligne du formulaire. DHIS2 n’enregistre pas les zéros (sauf éléments réglés pour les garder) : une case laissée vide parce que la valeur est 0 compte comme non remplie.</li>
         <li><b>Taux moyen</b> = moyenne simple des taux des formulaires : chaque formulaire compte pour un, comme le taux moyen de l’extraction hebdomadaire.</li></ul></details></section>
     <section class="card" id="ql-districts"><div class="card-head"><div><h2>Qualité par district — mensuelle et annuelle</h2><p class="card-subtitle">Complétude (rapports reçus / attendus) de chaque district, mois par mois et sur l’année ; districts les plus faibles en premier.</p></div>
       <div class="ql-outils">${rechercheTableau("districts", "Rechercher un district…")}<label class="fg-champ">Formulaire <select data-ql="formulaire"><option value="tous">Tous les formulaires suivis</option>${d.formulaires.map((f) => `<option value="${f.uid}" ${formulaireDistricts === f.uid ? "selected" : ""}>${echapper(f.nom)}</option>`).join("")}</select></label>
@@ -164,7 +164,7 @@ function rendu(d, enteteFormulaires) {
         ${zero.length ? `<ul class="ql-classement">${zero.map((l) => `<li><span><span class="statut-puce statut-critique"></span><b>${echapper(l.unite)}</b> · ${echapper(l.formulaire)}</span><span>${nombre(l.attendus, 0)} attendu${l.attendus > 1 ? "s" : ""} ${lienHtml(l)}</span></li>`).join("")}</ul>` : `<p><span class="status-chip conforme">Aucune</span> Toutes les unités affichées ont transmis au moins un rapport.</p>`}</article>
     </section>
     <section class="card" id="ql-validation"><div class="card-head"><div><h2>Règles de validation</h2><p class="card-subtitle">Contrôle automatique, unité par unité (analyse DHIS2 en lecture seule : rien n’est enregistré dans DHIS2).</p></div>
-      <div class="ql-outils"><label class="fg-champ">Période contrôlée <select data-ql="validation-periode"><option value="dernier" ${validationPeriode === "dernier" ? "selected" : ""}>Dernier mois de la sélection</option><option value="tout" ${validationPeriode === "tout" ? "selected" : ""}>Toute la sélection (plus long)</option></select></label>
+      <div class="ql-outils">${choixMois(d, "val", "Période contrôlée")}
       <button type="button" class="live-actualiser" data-action="validation">↻ Relancer le contrôle</button></div></div><div id="ql-validation-corps">${chargementHtml("Contrôle des règles de validation…")}</div></section>
     <section class="card" id="ql-anomalies"><div class="card-head"><div><h2>Valeurs aberrantes, négatives et doublons</h2><p class="card-subtitle">Formulaires suivis, périodes sélectionnées.</p></div>
       <span class="ql-outils"><label class="fg-champ">Formulaire <select data-ql="aberrantes-formulaire">${d.formulaires.map((f) => `<option value="${f.uid}" ${formulaireAberrantes === f.uid ? "selected" : ""}>${echapper(f.nom)}</option>`).join("")}</select></label><button type="button" class="live-actualiser" data-action="aberrantes">Valeurs aberrantes</button><button type="button" class="live-actualiser" data-action="negatives">Valeurs négatives</button></span></div>
@@ -204,7 +204,7 @@ async function ouvrirDetailExhaustivite(d, f) {
   const jeton = ++jetonDetail;
   const periodes = d.exhaustivitePeriodes || d.periodes.slice(-1);
   const periodeTexte = `${libellePeriode(periodes[0])}${periodes.length > 1 ? ` à ${libellePeriode(periodes.at(-1))}` : ""}`;
-  const contenu = ouvrirTiroir(`<h2 id="drawer-titre">${echapper(f.nom)}</h2><p class="drawer-subtitle">Exhaustivité des données (niveau champs) · ${echapper(periodeTexte)} · ${echapper(resumeFiltres(d.etat))}</p><div id="ex-corps">${chargementHtml("Lecture des parties et des champs du formulaire…")}</div>`, "EXHAUSTIVITÉ DES DONNÉES (CHAMPS)");
+  const contenu = ouvrirTiroir(`<h2 id="drawer-titre">${echapper(f.nom)}</h2><p class="drawer-subtitle">Exhaustivité · ${echapper(periodeTexte)} · ${echapper(resumeFiltres(d.etat))}</p><div id="ex-corps">${chargementHtml("Lecture des parties et des champs du formulaire…")}</div>`, "EXHAUSTIVITÉ DU FORMULAIRE");
   if (!contenu) return;
   brancherTableaux(contenu);
   const zone = () => (jeton === jetonDetail ? document.getElementById("ex-corps") : null);
@@ -247,7 +247,7 @@ async function ouvrirDetailExhaustivite(d, f) {
     const recus = [...rapports.values()].reduce((a, b) => a + (b > 0 ? b : 0), 0);
     const tauxHtml = (t) => (t === null ? `<span class="live-nd">${NON_DISPONIBLE}</span>` : barreCellule(t, statutTaux(t), { libelle: pourcent(t) }));
     z.innerHTML = `<div class="drawer-kpis">
-        <div class="drawer-kpi"><span>Exhaustivité des données</span><strong>${pourcent(global)}</strong></div>
+        <div class="drawer-kpi"><span>Exhaustivité</span><strong>${pourcent(global)}</strong></div>
         <div class="drawer-kpi"><span>Champs jamais remplis</span><strong>${jamais} / ${parChamp.length}</strong></div>
         <div class="drawer-kpi"><span>Rapports reçus</span><strong>${nombre(recus, 0)}</strong></div></div>
       <p class="note">${nombre(valeurs, 0)} cases remplies sur ${nombre(attendues, 0)} attendues (${parChamp.length} champs mesurables × combinaisons de catégories × rapports reçus).</p>
@@ -266,8 +266,38 @@ async function ouvrirDetailExhaustivite(d, f) {
   }
 }
 
+// Choix des mois (exhaustivité, règles de validation) : la liste de tous les mois de la sélection, à cocher —
+// un, deux, plusieurs ou tous. Par défaut le dernier mois (ces calculs sont longs sur beaucoup de mois).
+function periodesChoisies(d, cle) {
+  const choisis = moisChoisis[cle].filter((p) => d.periodes.includes(p));
+  return choisis.length ? choisis : d.periodes.slice(-1);
+}
+function resumeMois(periodes, d) {
+  if (periodes.length === d.periodes.length && periodes.length > 1) return `Tous les mois (${periodes.length})`;
+  if (periodes.length <= 2) return periodes.map(libellePeriode).join(", ");
+  return `${periodes.length} mois`;
+}
+function choixMois(d, cle, titre) {
+  const choisis = periodesChoisies(d, cle);
+  return `<details class="ql-mois" data-cle-mois="${cle}"><summary>${echapper(titre)} : <b>${echapper(resumeMois(choisis, d))}</b></summary>
+    <div class="ql-mois-liste" role="group" aria-label="${echapper(titre)} : mois pris en compte">
+      <label class="ql-mois-tous"><input type="checkbox" data-mois-tous ${choisis.length === d.periodes.length ? "checked" : ""}> Tous les mois de la sélection</label>
+      <div class="ql-mois-grille">${d.periodes.map((p) => `<label><input type="checkbox" data-mois value="${p}" ${choisis.includes(p) ? "checked" : ""}> ${echapper(libellePeriode(p))}</label>`).join("")}</div>
+      <p class="note">Plus il y a de mois, plus le calcul est long.</p>
+      <button type="button" class="live-actualiser" data-mois-appliquer>Calculer sur ${choisis.length} mois</button>
+    </div></details>`;
+}
+function majChoixMois(boite) {
+  const cases = [...boite.querySelectorAll("[data-mois]")];
+  const n = cases.filter((c) => c.checked).length;
+  boite.querySelector("[data-mois-tous]").checked = n === cases.length;
+  const bouton = boite.querySelector("[data-mois-appliquer]");
+  bouton.disabled = !n;
+  bouton.textContent = n ? `Calculer sur ${n} mois` : "Cochez au moins un mois";
+}
+
 async function lancerExhaustivite(d, ma = generation, { actualiser = false } = {}) {
-  const periodes = exhaustivitePeriode === "tout" ? d.periodes : d.periodes.slice(-1);
+  const periodes = periodesChoisies(d, "exh");
   const ouSelection = d.etat.unites.length ? d.etat.unites.join(";") : d.meta.racine.id;
   const resultats = new Map();
   d.exhaustivite = resultats;
@@ -404,7 +434,7 @@ function unitesAControler(d) {
 async function lancerValidation(d, ma = generation, { actualiser = false } = {}) {
   const zone = document.getElementById("ql-validation-corps");
   if (!zone) return;
-  const periodes = validationPeriode === "tout" ? d.periodes : d.periodes.slice(-1);
+  const periodes = periodesChoisies(d, "val");
   const bornes = bornesPeriodes(periodes);
   const unites = unitesAControler(d);
   const resultats = [];
@@ -515,6 +545,15 @@ async function lancerNegatives(d) {
 
 function surClic(e, racine) {
   const bouton = e.target.closest("button");
+  if (bouton?.dataset.moisAppliquer !== undefined && dernier) {
+    const boite = bouton.closest(".ql-mois");
+    const cle = boite.dataset.cleMois;
+    moisChoisis[cle] = [...boite.querySelectorAll("[data-mois]:checked")].map((c) => c.value);
+    boite.open = false;
+    boite.querySelector("summary b").textContent = resumeMois(periodesChoisies(dernier, cle), dernier);
+    if (cle === "exh") lancerExhaustivite(dernier, generation); else lancerValidation(dernier, generation);
+    return;
+  }
   const ligneExh = !bouton && e.target.closest("tr[data-detail-exh]");
   if (ligneExh && dernier) { const f = dernier.formulaires.find((x) => x.uid === ligneExh.dataset.detailExh); if (f) ouvrirDetailExhaustivite(dernier, f); return; }
   if (!bouton) return;

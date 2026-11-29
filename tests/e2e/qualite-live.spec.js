@@ -139,7 +139,7 @@ test("qualité des données : chiffres clés avec jauges, lecture de Sokhna Ci, 
   await page.goto("/#tab=qualite");
   const live = page.locator("#qualite-live");
   const kpis = live.locator(".lv-kpis");
-  await expect(kpis).toContainText("Exhaustivité des rapports (complétude)", { timeout: 20_000 });
+  await expect(kpis).toContainText("Complétude (taux moyen)", { timeout: 20_000 });
   await expect(kpis).toContainText("73,1 %"); // 95 reçus sur 130 attendus
   await expect(kpis.locator(".lv-jauge")).toHaveCount(3);
   // Exhaustivité : 5 cases numériques par rapport ; structure 1 : 8 valeurs pour 2 rapports (10 cases),
@@ -147,6 +147,23 @@ test("qualité des données : chiffres clés avec jauges, lecture de Sokhna Ci, 
   await expect(live.locator("#ql-kpi-exh")).toHaveText("66,7 %", { timeout: 20_000 });
   await expect(live.locator(`#ql-synthese [data-exh]`)).toContainText("66,7 %");
   await expect(live.locator("#ql-synthese tfoot")).toContainText("Taux moyen");
+  // Mois de l'exhaustivité : tous les mois de la sélection à cocher (par défaut le dernier) ; « Tous » coche tout.
+  const choix = live.locator('.ql-mois[data-cle-mois="exh"]');
+  await choix.locator("summary").click();
+  const cases = choix.locator("[data-mois]");
+  expect(await cases.count()).toBeGreaterThan(1);
+  await expect(cases.last()).toBeChecked();
+  await choix.locator("[data-mois-tous]").check();
+  const n = await cases.count();
+  await expect(choix.locator("[data-mois-appliquer]")).toHaveText(`Calculer sur ${n} mois`);
+  await choix.locator("[data-mois-tous]").uncheck();
+  await expect(choix.locator("[data-mois-appliquer]")).toBeDisabled();
+  await cases.nth(0).check();
+  await cases.nth(1).check();
+  await choix.locator("[data-mois-appliquer]").click();
+  await expect(choix.locator("summary")).toContainText(",");
+  await expect(live.locator("#ql-kpi-exh")).toHaveText("66,7 %", { timeout: 20_000 });
+  await expect(live.locator('.ql-mois[data-cle-mois="val"] summary')).toContainText("Période contrôlée");
   await expect(live.locator(".ql-methode")).toContainText("Reporting rate on time");
   // Le contrôle de validation, une fois terminé, met à jour la carte « Règles de validation ».
   await expect(live.locator("#ql-kpi-violations")).toHaveText("2", { timeout: 20_000 });
@@ -176,7 +193,7 @@ test("qualité des données : clic sur un formulaire → tiroir d'exhaustivité 
   await live.locator("#ql-synthese tbody tr").first().click();
   const tiroir = page.locator("#drawer");
   await expect(tiroir).toBeVisible();
-  await expect(tiroir).toContainText("EXHAUSTIVITÉ DES DONNÉES (CHAMPS)");
+  await expect(tiroir).toContainText("EXHAUSTIVITÉ DU FORMULAIRE");
   await expect(tiroir).toContainText("Formulaire entier", { timeout: 20_000 });
   // 3 rapports reçus : DeElement01 (4 cases) → 8 / 12 ; DeElement02 (1 case) → 0 / 3, jamais rempli.
   await expect(tiroir.locator(".drawer-kpis")).toContainText("1 / 2");

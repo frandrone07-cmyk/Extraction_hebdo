@@ -1386,3 +1386,14 @@ tr[hidden] { display: none; }
 .fa-evol-fig figcaption { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
 .fa-evol-fig figcaption small { color: var(--muted); }
 .fa-evol-fig .chartbox { height: 240px; }
+
+/* Qualité : choix des mois (exhaustivité, règles de validation) */
+.ql-mois { position: relative; }
+.ql-mois summary { cursor: pointer; padding: 7px 12px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); list-style: none; font-size: .9rem; }
+.ql-mois summary::after { content: " ▾"; }
+.ql-mois-liste { position: absolute; right: 0; z-index: 30; margin-top: 6px; width: min(420px, 86vw); background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 28px rgb(0 0 0 / .16); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.ql-mois-tous { font-weight: 700; display: flex; gap: 8px; align-items: center; }
+.ql-mois-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 4px 10px; max-height: 260px; overflow: auto; }
+.ql-mois-grille label { display: flex; gap: 6px; align-items: center; font-size: .88rem; cursor: pointer; }
+.ql-mois-liste .note { margin: 0; }
+.ql-mois-liste button[disabled] { opacity: .55; cursor: not-allowed; }
