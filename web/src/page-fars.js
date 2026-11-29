@@ -12,7 +12,7 @@ import {
 import { appliquerRealisation, categoriesDisponibles, elementsDeLExpression, statutCible, tableauIndicateurs } from "./fars-calculs.js";
 import { ouvrirAjoutIndicateur } from "./fars-config.js";
 import { PROGRAMMES_ORDRE } from "./fars-defaut.js";
-import { barreCellule, brancherTableaux, carteChiffre, faireCommenter, miniCourbe, pucesStatut, rechercheTableau } from "./live-ui.js";
+import { barreCellule, brancherTableaux, sectionsEnTiroir, carteChiffre, faireCommenter, miniCourbe, pucesStatut, rechercheTableau } from "./live-ui.js";
 import { commentaireFars } from "./sokhnaci-direct.js";
 import { enregistrerIndicateurs, indicateursPersonnalises, indicateursSuivis, reinitialiserIndicateurs } from "./suivi-local.js";
 
@@ -25,6 +25,9 @@ let comparerPar = null; // « region » ou « district » ; null = selon le nive
 let presentation = "total"; // « total » : toute la période ; « mois » : mois par mois
 let indicateursEvolution = []; // indicateurs cochés pour comparer leur évolution (vide = indicateur analysé)
 const MAX_EVOLUTION = 6;
+// Évolution : que compare-t-on (indicateurs, régions, districts), à quel pas (mois, trimestre, année), et comment
+// (courbes ou histogramme). Pour régions / districts, un seul indicateur à la fois.
+const evol = { comparer: "indicateurs", pas: "mois", type: "ligne", indicateur: null };
 let evolutionPar = "ensemble"; // analyse détaillée : « ensemble » (toute la sélection) ou « unites » (une courbe par unité)
 
 export function dernieresDonneesFars() { return dernier; }
@@ -51,6 +54,11 @@ export function monterFars(racine) {
   racine.innerHTML = `<div id="fa-filtres"></div><div id="fa-corps">${chargementHtml()}</div>`;
   racine.addEventListener("click", (e) => surClic(e, racine));
   racine.addEventListener("change", (e) => surChangement(e, racine));
+  racine.addEventListener("input", (e) => {
+    if (!e.target.classList?.contains("fa-evol-filtre")) return;
+    const q = sansAccents(e.target.value.trim());
+    e.target.closest(".fa-evol-liste").querySelectorAll("label[data-nom]").forEach((l) => { l.hidden = Boolean(q) && !l.dataset.nom.includes(q); });
+  });
   brancherTableaux(racine);
   racine.addEventListener("keydown", (e) => {
     const ligne = e.target.closest?.("tr[data-focus]");
@@ -153,6 +161,7 @@ async function charger(racine, { actualiser = false } = {}) {
     if (!lignes.some((t) => t.uid && t.uid === focus)) focus = (lignes.find((t) => t.uid && t.valeur !== null) || lignes.find((t) => t.uid))?.uid || null;
     dernier = { meta, etat, periodes, tableau: lignes, programme: programmeChoisi, misAJour, categories };
     corps.innerHTML = rendu(dernier, outils);
+    sectionsEnTiroir(corps, "fars");
     majLecture(dernier);
     dessinerEvolutions(dernier);
     dessinerEvolution(dernier, ma);
@@ -204,8 +213,8 @@ function rendu(d, outils) {
       <div class="table-scroll"><table id="fa-tableau" class="fa-tableau" data-table="fars"><thead><tr><th>Programme</th><th>Indicateur</th><th>Cible</th><th>Réalisation</th><th>Écart</th><th>Numérateur</th><th>Dénominateur</th><th>Tendance</th><th>Statut</th><th><span class="fa-actions-titre">Suivi</span></th></tr></thead><tbody>
       ${lignesHtml || `<tr><td colspan="10" class="note">Aucun indicateur suivi : cliquez sur « Ajouter un indicateur ».</td></tr>`}
       </tbody></table></div></section>
-    ${associes.length ? `<section class="card" id="fa-evolutions"><div class="card-head"><div><h2>Évolution des indicateurs</h2><p class="card-subtitle">Cochez les indicateurs à comparer (jusqu’à ${MAX_EVOLUTION}). Une seule année choisie : les indicateurs sont superposés mois par mois. Plusieurs années : un graphique par indicateur, une couleur par année, pour comparer les mêmes mois d’une année à l’autre.</p></div>
-      <div class="ql-outils">${choixIndicateursEvolution(d)}</div></div>
+    ${associes.length ? `<section class="card" id="fa-evolutions"><div class="card-head"><div><h2>Évolution des indicateurs</h2><p class="card-subtitle">Choisissez quoi comparer, le pas de temps et le type de graphique. Les années de vos filtres sont toujours distinguées par une couleur.</p></div></div>
+      <div class="fa-evol-barre">${barreEvolution(d)}</div>
       <div id="fa-evol-corps"></div></section>` : ""}
     ${ind ? `<section class="card" id="fa-analyse"><div class="card-head"><div><h2>Analyse détaillée</h2><p class="card-subtitle">Indicateur : <select data-fa="focus" aria-label="Indicateur analysé">${associes.map((t) => `<option value="${t.uid}" ${t.uid === ind.uid ? "selected" : ""}>${echapper(t.programme)} · ${echapper(t.nom)}</option>`).join("")}</select></p></div></div>
       <div class="fa-comp-tete"><h3 class="ql-sous-titre">Évolution par période</h3><div class="fa-comp-outils"><span class="segmented" role="group" aria-label="Évolution de l’ensemble ou par unité">${[["ensemble", "Toute la sélection"], ["unites", "Par région / district"]].map(([k, v]) => `<button type="button" data-evol-par="${k}" aria-pressed="${evolutionPar === k}">${v}</button>`).join("")}</span></div></div>
@@ -253,59 +262,143 @@ function uidsEvolution(d) {
   const choisis = indicateursEvolution.filter((u) => associes.some((t) => t.uid === u));
   return choisis.length ? choisis : [indicateurFocus(d)?.uid].filter(Boolean);
 }
+function indicateurUnites(d) {
+  const associes = d.tableau.filter((t) => t.uid);
+  return associes.find((t) => t.uid === evol.indicateur) || indicateurFocus(d);
+}
 function choixIndicateursEvolution(d) {
-  const choisis = uidsEvolution(d);
   const associes = d.tableau.filter((t) => t.uid);
   const groupes = programmesOrdonnes(associes).map((p) => [p, associes.filter((t) => t.programme === p)]);
+  if (evol.comparer !== "indicateurs") {
+    const un = indicateurUnites(d);
+    return `<label class="fg-champ">Indicateur <select data-evol-un aria-label="Indicateur comparé">${groupes.map(([p, items]) => `<optgroup label="${echapper(p)}">${items.map((t) => `<option value="${t.uid}" ${t.uid === un?.uid ? "selected" : ""}>${echapper(t.nom)}</option>`).join("")}</optgroup>`).join("")}</select></label>`;
+  }
+  const choisis = uidsEvolution(d);
   return `<details class="fa-evol-choix"><summary>Indicateurs comparés (${choisis.length})</summary><div class="fa-evol-liste">
-    ${groupes.map(([p, items]) => `<fieldset><legend>${echapper(p)}</legend>${items.map((t) => `<label><input type="checkbox" data-evol-ind="${t.uid}" ${choisis.includes(t.uid) ? "checked" : ""}> ${echapper(t.nom)}</label>`).join("")}</fieldset>`).join("")}
+    <input type="search" class="fa-evol-filtre" placeholder="Filtrer les indicateurs…" aria-label="Filtrer les indicateurs">
+    ${groupes.map(([p, items]) => `<fieldset><legend>${echapper(p)}</legend>${items.map((t) => `<label data-nom="${echapper(sansAccents(t.nom))}"><input type="checkbox" data-evol-ind="${t.uid}" ${choisis.includes(t.uid) ? "checked" : ""}> ${echapper(t.nom)}</label>`).join("")}</fieldset>`).join("")}
   </div></details>`;
 }
+const sansAccents = (t) => String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const segment = (attribut, valeur, options, etiquette) => `<span class="segmented" role="group" aria-label="${etiquette}">${options.map(([k, v]) => `<button type="button" ${attribut}="${k}" aria-pressed="${valeur === k}">${v}</button>`).join("")}</span>`;
+function barreEvolution(d) {
+  const comparer = d.etat.niveau === "district" ? [["indicateurs", "Indicateurs"], ["district", "Districts"]] : [["indicateurs", "Indicateurs"], ["region", "Régions"], ["district", "Districts"]];
+  if (!comparer.some(([k]) => k === evol.comparer)) evol.comparer = "indicateurs";
+  return `<div class="fa-evol-ctrl"><span class="fa-evol-lib">Comparer</span>${segment("data-evol-comparer", evol.comparer, comparer, "Comparer")}</div>
+    <div class="fa-evol-ctrl" id="fa-evol-choix-ind">${choixIndicateursEvolution(d)}</div>
+    <div class="fa-evol-ctrl"><span class="fa-evol-lib">Pas de temps</span>${segment("data-evol-pas", evol.pas, [["mois", "Mois"], ["trimestre", "Trimestre"], ["annee", "Année"]], "Pas de temps")}</div>
+    <div class="fa-evol-ctrl"><span class="fa-evol-lib">Graphique</span>${segment("data-evol-type", evol.type, [["ligne", "〰 Courbes"], ["barres", "▮ Histogramme"]], "Type de graphique")}</div>`;
+}
+// Périodes selon le pas : les mois de la sélection, ou les trimestres / années qui les couvrent (valeurs recalculées
+// par DHIS2 sur chaque trimestre ou année entière, jamais additionnées ici).
+function periodesDuPas(d) {
+  if (evol.pas === "annee") return [...new Set(d.periodes.map((p) => p.slice(0, 4)))].sort();
+  if (evol.pas === "trimestre") { const t = trimestresCouvrant(d.periodes); return t.length ? t : d.periodes; }
+  return d.periodes;
+}
+const cacheEvolution = new Map();
+function lireEvolution(params, cle) {
+  if (!cacheEvolution.has(cle)) cacheEvolution.set(cle, lireDhis2("analytics.json", params).then((r) => r.donnees).catch((e) => { cacheEvolution.delete(cle); throw e; }));
+  return cacheEvolution.get(cle);
+}
+function tracerEvolution(id, labels, series, { cible = null, libelle = "", horizontal = false } = {}) {
+  if (evol.type === "barres") grapheBarresGroupees(id, labels, series, { horizontal, cible, libelleCible: libelle });
+  else grapheLigne(id, labels, series, { percent: false, pointOnlyTooltip: series.length > 1, cible, libelleCible: libelle });
+}
+function tableauValeurs(titreLigne, labels, series) {
+  return `<details><summary>Voir les valeurs</summary><div class="table-scroll"><table class="fa-table-chaude"><thead><tr><th>${echapper(titreLigne)}</th>${labels.map((l) => `<th>${echapper(l)}</th>`).join("")}</tr></thead>
+    <tbody>${series.map((s) => `<tr><th scope="row">${echapper(s.label)}</th>${s.data.map((v) => (v === null || v === undefined ? `<td class="live-nd">—</td>` : `<td>${nombre(v)}</td>`)).join("")}</tr>`).join("")}</tbody></table></div></details>`;
+}
+const libelleCibleDe = (t) => (t?.cible === null || t?.cible === undefined ? "" : `Cible ${libelleCible(t)}`);
+const texteType = () => (evol.type === "barres" ? "chaque barre" : "chaque courbe");
+const notePas = () => (evol.pas === "annee" ? " Par année : valeur DHIS2 sur l’année entière, même si seuls certains mois sont cochés." : evol.pas === "trimestre" ? " Par trimestre : valeur DHIS2 sur chaque trimestre entier." : "");
 
-// Une année : un graphique, une courbe par indicateur. Plusieurs années : un graphique par indicateur, une courbe
-// par année sur les mêmes mois (ou trimestres), pour distinguer clairement les années.
-function dessinerEvolutions(d) {
+let jetonEvolution = 0;
+async function dessinerEvolutions(d) {
   const zone = document.getElementById("fa-evol-corps");
   if (!zone) return;
-  const inds = uidsEvolution(d).map((u) => d.tableau.find((t) => t.uid === u)).filter(Boolean);
-  if (!inds.length) { zone.innerHTML = `<p class="note">Cochez au moins un indicateur.</p>`; return; }
-  const annees = [...new Set(d.periodes.map((p) => p.slice(0, 4)))].sort();
-  const cibleTxt = (t) => (t.cible === null || t.cible === undefined ? "sans cible" : `cible ${libelleCible(t)}`);
-  if (annees.length === 1) {
-    const echelles = inds.length > 1 && new Set(inds.map((t) => (Math.max(...t.serie.filter((x) => x !== null), 0) > 150 ? "grand" : "petit"))).size > 1;
-    zone.innerHTML = `<p class="note fa-comp-lecture"><b>Comment lire :</b> ${inds.length > 1 ? `${inds.length} indicateurs comparés sur ${annees[0]}, une couleur par indicateur (${inds.map((t) => `${echapper(t.nom)} : ${echapper(cibleTxt(t))}`).join(" ; ")}).${echelles ? " <b>Attention :</b> ces indicateurs n’ont pas la même échelle (nombres et taux) ; comparez surtout leur tendance." : ""}` : `évolution de « ${echapper(inds[0].nom)} » sur ${annees[0]}${inds[0].cible !== null && inds[0].cible !== undefined ? ` ; la ligne en pointillés marque la cible (${echapper(libelleCible(inds[0]))})` : ""}.`} Cliquez sur un nom dans la légende pour masquer ou afficher sa courbe.</p>
-      <div class="chartbox fa-evol-grande"><canvas id="fa-evol-0" role="img" aria-label="Évolution comparée des indicateurs en ${annees[0]}"></canvas></div>
-      ${tableauEvolution(d, inds, annees)}`;
-    const un = inds.length === 1 ? inds[0] : null;
-    grapheLigne("fa-evol-0", d.periodes.map(libellePeriode), inds.map((t) => ({ label: t.nom, data: t.serie })), { percent: false, pointOnlyTooltip: inds.length > 1, cible: un?.cible ?? null, libelleCible: un && un.cible !== null && un.cible !== undefined ? `Cible ${libelleCible(un)}` : "" });
-    return;
-  }
-  // Plusieurs années : mêmes mois (ou trimestres) en abscisse, une courbe par année.
-  const pas = [...new Set(d.periodes.map((p) => p.slice(4)))].sort();
-  const labels = pas.map((x) => sansAnnee(`${annees[0]}${x}`));
-  zone.innerHTML = `<p class="note fa-comp-lecture"><b>Comment lire :</b> un graphique par indicateur ; chaque couleur est une année (${annees.join(", ")}), sur les mêmes ${/^\d{2}$/.test(pas[0]) ? "mois" : "périodes"}. Une courbe au-dessus d’une autre indique une valeur plus élevée que l’autre année pour le même mois. Ligne en pointillés : cible.</p>
-    <div class="fa-evol-annees">${inds.map((t, i) => `<figure class="fa-evol-fig"><figcaption><b>${echapper(t.nom)}</b><small>${echapper(t.programme)} · ${echapper(cibleTxt(t))}</small></figcaption><div class="chartbox"><canvas id="fa-evol-${i}" role="img" aria-label="${echapper(t.nom)} : comparaison des années ${annees.join(", ")}"></canvas></div></figure>`).join("")}</div>
-    ${tableauEvolution(d, inds, annees)}`;
-  inds.forEach((t, i) => {
-    const parPeriode = new Map(d.periodes.map((p, k) => [p, t.serie[k]]));
-    grapheLigne(`fa-evol-${i}`, labels, annees.map((a) => ({ label: a, data: pas.map((x) => parPeriode.get(`${a}${x}`) ?? null) })), { percent: false, cible: t.cible ?? null, libelleCible: t.cible === null || t.cible === undefined ? "" : `Cible ${libelleCible(t)}` });
-  });
+  const jeton = ++jetonEvolution;
+  const periodes = periodesDuPas(d);
+  const annees = [...new Set(periodes.map((p) => p.slice(0, 4)))].sort();
+  const ou = ouDeLaSelection(d.etat, d.meta);
+  try {
+    if (evol.comparer === "indicateurs") {
+      const inds = uidsEvolution(d).map((u) => d.tableau.find((t) => t.uid === u)).filter(Boolean);
+      if (!inds.length) { zone.innerHTML = `<p class="note">Cochez au moins un indicateur.</p>`; return; }
+      let valeur;
+      if (evol.pas === "mois") { const m = new Map(inds.flatMap((t) => d.periodes.map((p, k) => [`${t.uid}|${p}`, t.serie[k]]))); valeur = (u, p) => m.get(`${u}|${p}`) ?? null; }
+      else {
+        zone.innerHTML = chargementHtml();
+        const uids = inds.map((t) => t.uid);
+        const donnees = await lireEvolution({ dimension: [`dx:${uids.join(";")}`, `pe:${periodes.join(";")}`], filter: ou, skipMeta: "true" }, `ind|${uids}|${periodes}|${ou}`);
+        const m = new Map(lignesAnalytics(donnees).map((l) => [`${l.dx}|${l.pe}`, arrondi1(l.valeur)]));
+        valeur = (u, p) => m.get(`${u}|${p}`) ?? null;
+      }
+      if (jeton !== jetonEvolution || !zone.isConnected) return;
+      if (evol.pas !== "annee" && annees.length > 1) {
+        // Plusieurs années : un graphique par indicateur, une couleur par année, sur les mêmes mois / trimestres.
+        const sous = [...new Set(periodes.map((p) => p.slice(4)))].sort();
+        const labels = sous.map((x) => sansAnnee(`${annees[0]}${x}`));
+        const graphes = inds.map((t) => ({ t, series: annees.map((a) => ({ label: a, data: sous.map((x) => (periodes.includes(`${a}${x}`) ? valeur(t.uid, `${a}${x}`) : null)) })) }));
+        zone.innerHTML = `<p class="note fa-comp-lecture"><b>Comment lire :</b> un graphique par indicateur ; ${texteType()} de couleur est une année (${annees.join(", ")}), sur les mêmes ${evol.pas === "mois" ? "mois" : "trimestres"}. On compare ainsi directement ${evol.pas === "mois" ? "un mois" : "un trimestre"} d’une année à l’autre. Ligne en pointillés : cible.${notePas()}</p>
+          <div class="fa-evol-annees">${graphes.map(({ t }, i) => `<figure class="fa-evol-fig"><figcaption><b>${echapper(t.nom)}</b><small>${echapper(t.programme)} · ${t.cible === null || t.cible === undefined ? "sans cible" : `cible ${echapper(libelleCible(t))}`}</small></figcaption><div class="chartbox"><canvas id="fa-evol-${i}" role="img" aria-label="${echapper(t.nom)} : comparaison des années ${annees.join(", ")}"></canvas></div>${tableauValeurs("Année", labels, graphes[i].series)}</figure>`).join("")}</div>`;
+        graphes.forEach(({ t, series }, i) => tracerEvolution(`fa-evol-${i}`, labels, series, { cible: t.cible ?? null, libelle: libelleCibleDe(t) }));
+        return;
+      }
+      const labels = periodes.map(libellePeriode);
+      const series = inds.map((t) => ({ label: t.nom, data: periodes.map((p) => valeur(t.uid, p)) }));
+      const echelles = inds.length > 1 && new Set(series.map((s) => (Math.max(0, ...s.data.filter((x) => x !== null)) > 150 ? "grand" : "petit"))).size > 1;
+      const un = inds.length === 1 ? inds[0] : null;
+      zone.innerHTML = `<p class="note fa-comp-lecture"><b>Comment lire :</b> ${inds.length > 1 ? `${inds.length} indicateurs comparés, ${texteType()} de couleur est un indicateur (voir la légende).${echelles ? " <b>Attention :</b> échelles différentes (nombres et taux) : comparez surtout les tendances." : ""}` : `évolution de « ${echapper(un.nom)} »${un.cible !== null && un.cible !== undefined ? ` ; ligne en pointillés : cible (${echapper(libelleCible(un))})` : ""}.`}${notePas()} Cliquez sur un nom de la légende pour masquer ou afficher une série.</p>
+        <div class="chartbox fa-evol-grande"><canvas id="fa-evol-0" role="img" aria-label="Évolution comparée des indicateurs"></canvas></div>${tableauValeurs("Indicateur", labels, series)}`;
+      tracerEvolution("fa-evol-0", labels, series, { cible: un?.cible ?? null, libelle: libelleCibleDe(un) });
+      return;
+    }
+    // Régions ou districts : un indicateur, une série par unité (courbes) ou par période (histogramme).
+    const t = indicateurUnites(d);
+    if (!t) return;
+    zone.innerHTML = chargementHtml();
+    const ouUnites = ouPourNiveau(d, evol.comparer);
+    const donnees = await lireEvolution({ dimension: [`dx:${t.uid}`, ouUnites, `pe:${periodes.join(";")}`] }, `ou|${t.uid}|${periodes}|${ouUnites}`);
+    if (jeton !== jetonEvolution || !zone.isConnected) return;
+    const lignes = lignesAnalytics(donnees);
+    const m = new Map(lignes.map((l) => [`${l.ou}|${l.pe}`, arrondi1(l.valeur)]));
+    const derniere = (u) => { for (let k = periodes.length - 1; k >= 0; k--) { const v = m.get(`${u}|${periodes[k]}`); if (v !== undefined && v !== null) return v; } return -Infinity; };
+    const unites = [...new Set(lignes.map((l) => l.ou))].map((u) => ({ u, nom: nomUnite(donnees, u) })).sort((a, b) => derniere(b.u) - derniere(a.u));
+    const [nomSingulier, nomPluriel] = NOMS_COMPARAISON[evol.comparer];
+    if (!unites.length) { zone.innerHTML = `<p class="live-nd">${NON_DISPONIBLE}</p>`; return; }
+    const cible = { cible: t.cible ?? null, libelle: libelleCibleDe(t) };
+    if (evol.type === "barres") {
+      const labels = unites.map((x) => x.nom);
+      const series = periodes.map((p) => ({ label: libellePeriode(p), data: unites.map((x) => m.get(`${x.u}|${p}`) ?? null) }));
+      const horizontal = unites.length > 12;
+      const conseil = periodes.length > 8 ? ` <b>${periodes.length} périodes :</b> pour un histogramme plus lisible, choisissez le pas « Trimestre » ou « Année ».` : "";
+      zone.innerHTML = `<p class="note fa-comp-lecture"><b>Comment lire :</b> « ${echapper(t.nom)} » par ${nomSingulier} ; pour chaque ${nomSingulier}, une barre par période (couleur = période, voir la légende), pour comparer par exemple ${annees.length > 1 ? `${annees.join(" et ")}` : "les mois entre eux"}. ${majuscule(nomPluriel)} classé${nomSingulier === "région" ? "e" : ""}s selon leur dernière valeur.${cible.cible !== null ? ` Ligne en pointillés : cible (${echapper(libelleCible(t))}).` : ""}${notePas()}${conseil}</p>
+        <div class="chartbox" style="height:${horizontal ? Math.max(320, unites.length * (8 * periodes.length + 10) + 90) : 380}px"><canvas id="fa-evol-0" role="img" aria-label="${echapper(t.nom)} par ${nomSingulier} et par période"></canvas></div>
+        ${tableauValeurs(majuscule(nomSingulier), periodes.map(libellePeriode), unites.map((x) => ({ label: x.nom, data: periodes.map((p) => m.get(`${x.u}|${p}`) ?? null) })))}`;
+      tracerEvolution("fa-evol-0", labels, series, { ...cible, horizontal });
+      return;
+    }
+    const labels = periodes.map(libellePeriode);
+    const series = unites.map((x) => ({ label: x.nom, data: periodes.map((p) => m.get(`${x.u}|${p}`) ?? null) }));
+    zone.innerHTML = `<p class="note fa-comp-lecture"><b>Comment lire :</b> évolution de « ${echapper(t.nom)} », une courbe par ${nomSingulier} (${unites.length} ${nomPluriel}), classé${nomSingulier === "région" ? "e" : ""}s dans la légende de la plus haute à la plus basse dernière valeur. Cliquez sur un nom pour masquer ou afficher sa courbe.${cible.cible !== null ? ` Ligne en pointillés : cible (${echapper(libelleCible(t))}).` : ""}${notePas()}</p>
+      <div class="chartbox fa-evol-grande"><canvas id="fa-evol-0" role="img" aria-label="${echapper(t.nom)} : une courbe par ${nomSingulier}"></canvas></div>${tableauValeurs(majuscule(nomSingulier), labels, series)}`;
+    tracerEvolution("fa-evol-0", labels, series, cible);
+  } catch (erreur) { if (zone.isConnected) zone.innerHTML = erreurHtml(erreur); }
 }
 // Sans indicateur coché, la comparaison suit l'indicateur analysé.
 function suivreFocusEvolution() {
-  if (!dernier || indicateursEvolution.length) return;
-  const outils = document.querySelector("#fa-evolutions .ql-outils");
-  if (outils) outils.innerHTML = choixIndicateursEvolution(dernier);
+  if (!dernier) return;
+  if (evol.comparer === "indicateurs" && indicateursEvolution.length) return;
+  if (evol.comparer !== "indicateurs" && evol.indicateur) return;
+  const zone = document.getElementById("fa-evol-choix-ind");
+  if (zone) zone.innerHTML = choixIndicateursEvolution(dernier);
   dessinerEvolutions(dernier);
 }
-// Tableau des valeurs (indicateur × année × période), replié sous les graphiques.
-function tableauEvolution(d, inds, annees) {
-  const pas = [...new Set(d.periodes.map((p) => p.slice(4)))].sort();
-  const lignes = inds.flatMap((t) => annees.map((a) => {
-    const parPeriode = new Map(d.periodes.map((p, k) => [p, t.serie[k]]));
-    return `<tr><th scope="row">${echapper(t.nom)}</th><td>${a}</td>${pas.map((x) => { const v = d.periodes.includes(`${a}${x}`) ? parPeriode.get(`${a}${x}`) : undefined; return v === undefined ? "<td>—</td>" : v === null ? `<td class="live-nd">—</td>` : `<td>${nombre(v)}</td>`; }).join("")}</tr>`;
-  }));
-  return `<details><summary>Voir les valeurs</summary><div class="table-scroll"><table class="fa-table-chaude"><thead><tr><th>Indicateur</th><th>Année</th>${pas.map((x) => `<th>${echapper(sansAnnee(`${annees[0]}${x}`))}</th>`).join("")}</tr></thead><tbody>${lignes.join("")}</tbody></table></div></details>`;
+function rafraichirBarreEvolution() {
+  const barre = document.querySelector("#fa-evolutions .fa-evol-barre");
+  if (barre && dernier) barre.innerHTML = barreEvolution(dernier);
+  if (dernier) dessinerEvolutions(dernier);
 }
 
 // Analyse détaillée : courbe de l'indicateur sur toute la sélection, ou une courbe par région / district.
@@ -351,10 +444,11 @@ function outilsComparaison(d) {
     <label class="fg-champ">Comparer <select data-fa="comparer-par">${choix.map(([k, v]) => `<option value="${k}" ${k === par ? "selected" : ""}>${v}</option>`).join("")}</select></label>
     <span class="segmented" role="group" aria-label="Présentation de la comparaison">${[["total", "Toute la période"], ["mois", "Mois par mois"]].map(([k, v]) => `<button type="button" data-comp="${k}" aria-pressed="${presentation === k}">${v}</button>`).join("")}</span></div>`;
 }
-function ouComparaison(d) {
+function ouComparaison(d) { return ouPourNiveau(d, niveauComparaison(d)); }
+function ouPourNiveau(d, niveau) {
   const { etat } = d;
   const racine = d.meta.racine.id;
-  if (niveauComparaison(d) === "district") {
+  if (niveau === "district") {
     if (etat.niveau === "district" && etat.unites.length) return `ou:${etat.unites.join(";")}`;
     if (etat.niveau === "region" && etat.unites.length) return `ou:${etat.unites.join(";")};LEVEL-${NIVEAUX.district.niveau}`;
     return `ou:${racine};LEVEL-${NIVEAUX.district.niveau}`;
@@ -450,6 +544,7 @@ function lignesExport(d) {
 }
 
 function surChangement(e, racine) {
+  if (e.target.dataset?.evolUn !== undefined && dernier) { e.stopPropagation(); evol.indicateur = e.target.value; dessinerEvolutions(dernier); return; }
   if (e.target.dataset?.evolInd && dernier) {
     e.stopPropagation();
     const cases = [...document.querySelectorAll("#fa-evolutions [data-evol-ind]")];
@@ -475,6 +570,13 @@ function surChangement(e, racine) {
 
 function surClic(e, racine) {
   const b = e.target.closest("button");
+  if (b && dernier && (b.dataset.evolComparer || b.dataset.evolPas || b.dataset.evolType)) {
+    if (b.dataset.evolComparer) evol.comparer = b.dataset.evolComparer;
+    if (b.dataset.evolPas) evol.pas = b.dataset.evolPas;
+    if (b.dataset.evolType) evol.type = b.dataset.evolType;
+    rafraichirBarreEvolution();
+    return;
+  }
   if (b?.dataset.evolPar && dernier) {
     evolutionPar = b.dataset.evolPar;
     b.parentElement.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
@@ -496,7 +598,7 @@ function surClic(e, racine) {
   const programmes = programmesOrdonnes(liste);
   if (b.dataset.action === "actualiser") charger(racine, { actualiser: true });
   else if (b.dataset.action === "ajouter") {
-    ouvrirAjoutIndicateur({ programmes, modele: programmeChoisi === TOUS ? null : { nom: "", programme: programmeChoisi, cible: null, sens: "haut" } }, (nouvel) => {
+    ouvrirAjoutIndicateur({ programmes, suivis: liste.map((i) => i.uid).filter(Boolean), modele: programmeChoisi === TOUS ? null : { nom: "", programme: programmeChoisi, cible: null, sens: "haut" } }, (nouvel) => {
       if (liste.some((i) => i.uid === nouvel.uid)) { alert("Cet indicateur est déjà suivi."); return; }
       enregistrerIndicateurs([...liste, { ...nouvel, id: nouvel.uid }]);
       charger(racine);
@@ -504,7 +606,7 @@ function surClic(e, racine) {
   } else if (b.dataset.associer) {
     const modele = liste.find((i) => i.id === b.dataset.associer);
     if (!modele) return;
-    ouvrirAjoutIndicateur({ programmes, modele }, (choisi) => {
+    ouvrirAjoutIndicateur({ programmes, suivis: liste.map((i) => i.uid).filter(Boolean), modele }, (choisi) => {
       enregistrerIndicateurs(liste.map((i) => (i.id === modele.id ? { ...i, ...choisi, id: choisi.uid } : i)));
       charger(racine);
     });

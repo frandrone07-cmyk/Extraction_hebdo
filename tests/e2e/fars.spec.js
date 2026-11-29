@@ -59,9 +59,9 @@ async function simulerProxy(page, config) {
     if (url.pathname === "/api/analytics.json") {
       const dims = url.searchParams.getAll("dimension").join("|");
       if (dims.includes("CaTAge00001")) return json({ headers: [{ name: "dx" }, { name: "CaTAge00001" }, { name: "value" }], rows: [["InDiCaTeUr1", "OpT00000001", "40"], ["InDiCaTeUr1", "OpT00000002", "88"]] });
-      if (/pe:2026(\||$)/.test(dims)) return json({ headers: [{ name: "dx" }, { name: "pe" }, { name: "value" }], rows: [["InDiCaTeUr1", "2026", "71.4"]] });
       if (dims.includes("LEVEL-3")) return json({ headers: [{ name: "dx" }, { name: "ou" }, { name: "value" }], rows: [] });
-      if (dims.includes("LEVEL-2") && dims.includes("pe:")) return json({ headers: [{ name: "dx" }, { name: "ou" }, { name: "pe" }, { name: "value" }], rows: [["InDiCaTeUr1", "ReGiOn00001", "202609", "81"], ["InDiCaTeUr1", "ReGiOn00001", "202610", "83"], ["InDiCaTeUr1", "ReGiOn00002", "202609", "50"]] });
+      if (dims.includes("LEVEL-2") && dims.includes("pe:")) return json({ headers: [{ name: "dx" }, { name: "ou" }, { name: "pe" }, { name: "value" }], rows: [["InDiCaTeUr1", "ReGiOn00001", "202609", "81"], ["InDiCaTeUr1", "ReGiOn00001", "202610", "83"], ["InDiCaTeUr1", "ReGiOn00002", "202609", "50"]], metaData: { items: { ReGiOn00001: { name: "Dakar" }, ReGiOn00002: { name: "Kolda" } } } });
+      if (/pe:2026(\||$)/.test(dims)) return json({ headers: [{ name: "dx" }, { name: "pe" }, { name: "value" }], rows: [["InDiCaTeUr1", "2026", "71.4"]] });
       if (dims.includes("LEVEL-2")) return json({ headers: [{ name: "dx" }, { name: "ou" }, { name: "value" }, { name: "numerator" }, { name: "denominator" }], rows: [["InDiCaTeUr1", "ReGiOn00001", "82", "82", "100"], ["InDiCaTeUr1", "ReGiOn00002", "55", "55", "100"]], metaData: { items: { ReGiOn00001: { name: "Dakar" }, ReGiOn00002: { name: "Kolda" } } } });
       if (dims.includes("pe:")) return json({ headers: [{ name: "dx" }, { name: "pe" }, { name: "value" }, { name: "numerator" }, { name: "denominator" }], rows: [["InDiCaTeUr1", "202609", "70", "70", "100"], ["InDiCaTeUr1", "202610", "75.3", "753", "1000"]] });
       // Réalisation agrégée sur toute la période (périodes en filtre).
@@ -104,14 +104,47 @@ test("FARS : situation des indicateurs (cible, réalisation, écart, statut), co
   // Évolution : une seule année → indicateurs superposés mois par mois ; par défaut l'indicateur analysé.
   const evol = live.locator("#fa-evolutions");
   await expect(evol.locator(".fa-evol-choix summary")).toContainText("Indicateurs comparés (1)");
-  await expect(evol.locator(".fa-comp-lecture")).toContainText("évolution de « Taux de couverture en CPN1 » sur 2026");
+  await expect(evol.locator(".fa-comp-lecture")).toContainText("évolution de « Taux de couverture en CPN1 »");
   await expect(evol.locator("canvas#fa-evol-0")).toBeVisible();
   await evol.locator("summary", { hasText: "Voir les valeurs" }).click();
   await expect(evol.locator("table tbody tr").first()).toContainText("75,3");
+  // Évolution par région en histogramme : une barre par période pour chaque région, valeurs en tableau.
+  await evol.getByRole("button", { name: "Régions", exact: true }).click();
+  await evol.getByRole("button", { name: /Histogramme/ }).click();
+  await expect(evol.locator(".fa-comp-lecture")).toContainText("par région");
+  await expect(evol.locator("select[data-evol-un]")).toHaveValue("InDiCaTeUr1");
+  await evol.locator("summary", { hasText: "Voir les valeurs" }).click();
+  await expect(evol.locator("table tbody tr").first()).toContainText("Dakar");
+  await expect(evol.locator("table tbody tr").first()).toContainText("83");
+  await evol.getByRole("button", { name: "Année", exact: true }).click();
+  await expect(evol.locator(".fa-comp-lecture")).toContainText("année entière");
+  await evol.getByRole("button", { name: "Indicateurs", exact: true }).click();
+  await evol.getByRole("button", { name: "Mois", exact: true }).click();
+  await evol.getByRole("button", { name: /Courbes/ }).click();
+  // Sections en tiroir : un clic sur l'en-tête replie la section, le sommaire permet d'y revenir.
+  await expect(live.locator(".lv-sommaire")).toContainText("Évolution des indicateurs");
+  await evol.locator(".card-head h2").click();
+  await expect(evol).toHaveClass(/lv-replie/);
+  await expect(evol.locator("#fa-evol-corps")).toBeHidden();
+  await live.locator(".lv-sommaire a", { hasText: "Évolution des indicateurs" }).click();
+  await expect(evol).not.toHaveClass(/lv-replie/);
+  await live.getByRole("button", { name: "Tout replier" }).click();
+  await expect(live.locator("section.card.lv-replie")).toHaveCount(await live.locator("section.card .lv-repli").count());
+  await live.getByRole("button", { name: "Tout déplier" }).click();
+  await expect(live.locator("section.card.lv-replie")).toHaveCount(0);
   // Analyse détaillée : évolution par région (une courbe par région, expliquée).
   await expect(live.locator("#fa-evolution-lecture")).toContainText("Première valeur : 70");
   await live.getByRole("button", { name: "Par région / district" }).click();
   await expect(live.locator("#fa-evolution-lecture")).toContainText("2 régions");
+  await live.getByRole("button", { name: /Ajouter un indicateur/ }).click();
+  const dlg = page.locator("#dlg-fars");
+  await expect(dlg).toBeVisible();
+  await dlg.locator("#dlg-fars-recherche").fill("CPN");
+  await expect(dlg.locator(".dlg-carte").first()).toContainText("Déjà suivi");
+  await expect(dlg.locator(".dlg-carte input").first()).toBeDisabled();
+  await expect(dlg.locator("#dlg-fars-valider")).toBeDisabled();
+  await dlg.getByRole("button", { name: "Annuler" }).click();
+  await expect(dlg).toHaveCount(0);
   const comparaison = live.locator("#fa-comparaison");
   await expect(comparaison).toContainText("Kolda");
   // Lecture expliquée : régions classées, cible, nombre d'unités qui l'atteignent, plus haute et plus basse.
@@ -143,7 +176,7 @@ test("FARS : plusieurs années → un graphique par indicateur, une courbe par a
   await page.addInitScript((liste) => { localStorage.setItem("suivi-fars-v1", JSON.stringify(liste)); }, LISTE);
   await page.goto("/#tab=fars&fa=2025,2026&fm=9,10");
   const evol = page.locator("#fa-evolutions");
-  await expect(evol.locator(".fa-comp-lecture")).toContainText("chaque couleur est une année (2025, 2026)", { timeout: 20_000 });
+  await expect(evol.locator(".fa-comp-lecture")).toContainText("chaque courbe de couleur est une année (2025, 2026)", { timeout: 20_000 });
   await expect(evol.locator(".fa-evol-fig")).toHaveCount(1);
   await expect(evol.locator(".fa-evol-fig figcaption")).toContainText("Taux de couverture en CPN1");
   await expect(evol.locator(".fa-evol-fig figcaption")).toContainText("cible 80");

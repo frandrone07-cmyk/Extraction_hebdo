@@ -17,7 +17,7 @@ import {
 import { ouvrirGestionFormulaires } from "./formulaires-config.js";
 import { formulairesSuivis } from "./suivi-local.js";
 import { tableauDistrictsMensuel } from "./qualite-calculs.js";
-import { barreCellule, brancherTableaux, carteChiffre, enteteTriable, faireCommenter, miniCourbe, pucesStatut, rechercheTableau } from "./live-ui.js";
+import { barreCellule, brancherTableaux, sectionsEnTiroir, carteChiffre, enteteTriable, faireCommenter, miniCourbe, pucesStatut, rechercheTableau } from "./live-ui.js";
 import { commentaireQualite } from "./sokhnaci-direct.js";
 import { ouvrirTiroir } from "./drawer.js";
 
@@ -100,6 +100,7 @@ async function charger(racine, { actualiser = false } = {}) {
     const lignes = tableauCompletude(lignesAnalytics(r.donnees), formulaires, unites);
     dernier = { meta, etat, formulaires, periodes, unites, lignes, synthese: syntheseParFormulaire(lignes), misAJour: r.misAJour, violations: null };
     corps.innerHTML = rendu(dernier, enteteFormulaires);
+    sectionsEnTiroir(corps, "qualite");
     dessinerVue(dernier);
     dessinerDistricts(dernier, ma);
     commenter(dernier);

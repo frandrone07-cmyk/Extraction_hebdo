@@ -165,3 +165,72 @@ export function faireCommenter(cle, commentaire, { force = false } = {}) {
   if (!commentaire?.segments?.length) return;
   document.dispatchEvent(new CustomEvent("sokhnaci:commenter", { detail: { cle, force, dialogue: commentaire } }));
 }
+
+// ---------------------------------------------------------------- sections en tiroir
+// Chaque carte de section (section.card avec un titre h2) s'ouvre ou se ferme d'un clic sur son en-tête ; un
+// sommaire collant en haut de page permet d'aller directement à une section et de tout replier / déplier.
+// L'état (ouvert / fermé) est retenu par page dans le navigateur (simple confort, sans conséquence s'il est perdu).
+const lireEtatReplis = (page) => { try { return JSON.parse(localStorage.getItem(`replis-${page}`) || "{}"); } catch { return {}; } };
+const ecrireEtatReplis = (page, etat) => { try { localStorage.setItem(`replis-${page}`, JSON.stringify(etat)); } catch { /* navigation privée */ } };
+const cleSection = (section) => (section.querySelector(".card-head h2")?.textContent || "").replace(/\s+—.*$/, "").trim().slice(0, 60);
+
+function basculer(section, page, ouvrir) {
+  const ouvert = ouvrir ?? section.classList.contains("lv-replie");
+  section.classList.toggle("lv-replie", !ouvert);
+  const bouton = section.querySelector(".lv-repli");
+  if (bouton) { bouton.setAttribute("aria-expanded", String(ouvert)); bouton.title = ouvert ? "Replier la section" : "Déplier la section"; }
+  const etat = lireEtatReplis(page);
+  etat[cleSection(section)] = !ouvert;
+  ecrireEtatReplis(page, etat);
+  if (ouvert) window.dispatchEvent(new Event("resize")); // les graphiques reprennent leur taille
+}
+
+export function sectionsEnTiroir(conteneur, page) {
+  if (!conteneur) return;
+  const etat = lireEtatReplis(page);
+  const sections = [...conteneur.querySelectorAll(":scope > section.card, :scope > .page-stack > section.card")].filter((s) => s.querySelector(":scope > .card-head h2"));
+  sections.forEach((section, i) => {
+    if (!section.id) section.id = `lv-section-${page}-${i}`;
+    if (section.querySelector(":scope > .card-head .lv-repli")) return;
+    const tete = section.querySelector(":scope > .card-head");
+    tete.classList.add("lv-tete-repliable");
+    const bouton = document.createElement("button");
+    bouton.type = "button";
+    bouton.className = "lv-repli";
+    bouton.setAttribute("aria-controls", section.id);
+    bouton.innerHTML = `<span aria-hidden="true">⌄</span><span class="sr-only">Replier ou déplier « ${echapper(cleSection(section))} »</span>`;
+    tete.appendChild(bouton);
+    const replie = Boolean(etat[cleSection(section)]);
+    section.classList.toggle("lv-replie", replie);
+    bouton.setAttribute("aria-expanded", String(!replie));
+  });
+  conteneur.querySelector(":scope > .lv-sommaire")?.remove();
+  if (sections.length > 1) {
+    const nav = document.createElement("nav");
+    nav.className = "lv-sommaire";
+    nav.setAttribute("aria-label", "Sections de la page");
+    nav.innerHTML = `<span class="lv-sommaire-titre">Aller à</span>${sections.map((s) => `<a href="#${s.id}" data-aller="${s.id}">${echapper(cleSection(s))}</a>`).join("")}
+      <span class="lv-sommaire-actions"><button type="button" data-replier-tout>Tout replier</button><button type="button" data-deplier-tout>Tout déplier</button></span>`;
+    conteneur.prepend(nav);
+  }
+  if (conteneur.dataset.lvTiroirs) return;
+  conteneur.dataset.lvTiroirs = "1";
+  conteneur.addEventListener("click", (e) => {
+    const toutes = () => [...conteneur.querySelectorAll("section.card .lv-repli")].map((b) => b.closest("section.card"));
+    if (e.target.closest("[data-replier-tout]")) { toutes().forEach((s) => basculer(s, page, false)); return; }
+    if (e.target.closest("[data-deplier-tout]")) { toutes().forEach((s) => basculer(s, page, true)); return; }
+    const lien = e.target.closest("[data-aller]");
+    if (lien) {
+      e.preventDefault();
+      const s = document.getElementById(lien.dataset.aller);
+      if (s) { if (s.classList.contains("lv-replie")) basculer(s, page, true); s.scrollIntoView({ behavior: "smooth", block: "start" }); }
+      return;
+    }
+    // Clic sur l'en-tête (hors boutons, champs, liens) ou sur le chevron.
+    const chevron = e.target.closest(".lv-repli");
+    const tete = e.target.closest(".lv-tete-repliable");
+    if (!chevron && (!tete || e.target.closest("button, a, input, select, label, summary, details, [data-puces]"))) return;
+    const section = (chevron || tete).closest("section.card");
+    if (section) basculer(section, page);
+  });
+}

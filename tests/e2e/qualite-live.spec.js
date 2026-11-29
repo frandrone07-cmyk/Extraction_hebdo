@@ -185,6 +185,30 @@ test("qualité des données : chiffres clés avec jauges, lecture de Sokhna Ci, 
   await expect(live.locator("#ql-detail tbody tr").first()).toContainText("Dakar");
 });
 
+test("qualité des données : sections en tiroir, sommaire et fenêtre moderne des formulaires suivis", async ({ page }) => {
+  await simulerProxy(page);
+  await page.goto("/#tab=qualite");
+  const live = page.locator("#qualite-live");
+  const synthese = live.locator("section.card", { has: page.locator("#ql-synthese") });
+  await expect(synthese).toBeVisible({ timeout: 20_000 });
+  await expect(live.locator(".lv-sommaire a").first()).toBeVisible();
+  await synthese.locator(".lv-repli").click();
+  await expect(synthese).toHaveClass(/lv-replie/);
+  await expect(live.locator("#ql-synthese")).toBeHidden();
+  await synthese.locator(".lv-repli").click();
+  await expect(live.locator("#ql-synthese")).toBeVisible();
+  // Fenêtre des formulaires : puces de périodicité, recherche sans accents, formulaire suivi signalé.
+  await live.getByRole("button", { name: /Ajouter ou retirer des formulaires/ }).click();
+  const dlg = page.locator("#dlg-formulaires");
+  await expect(dlg.locator(".dlg-puce", { hasText: "Mensuel" })).toBeVisible();
+  await dlg.locator("#dlg-f-recherche").fill("PALU");
+  await expect(dlg.locator(".dlg-carte")).toHaveCount(1);
+  await dlg.locator("#dlg-f-recherche").fill("xyz");
+  await expect(dlg.locator(".dlg-vide")).toContainText("Aucun formulaire");
+  await dlg.getByRole("button", { name: "Annuler" }).click();
+  await expect(dlg).toHaveCount(0);
+});
+
 test("qualité des données : clic sur un formulaire → tiroir d'exhaustivité par partie et par champ", async ({ page }) => {
   await simulerProxy(page);
   await page.goto("/#tab=qualite");
