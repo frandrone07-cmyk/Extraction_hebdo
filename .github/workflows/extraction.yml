@@ -3,6 +3,8 @@ run-name: Extraction DHIS2 · ${{ github.event.inputs.request_id || 'planifiée'
 
 # Lundi 00:00 Africa/Dakar (= 00:00 UTC, Dakar n'a pas d'heure d'ete) + rattrapage
 # mardi si la semaine du lundi manque + declenchement manuel.
+# Déclencheur principal : le Worker Cloudflare « trigger-worker » (tâche planifiée à l'heure exacte, lundi 00:00,
+# 00:20 et 01:00), qui lance ce workflow avec planifie=1. Les crons GitHub ci-dessous restent en secours.
 on:
   schedule:
     # Lundi dès 00:00 UTC (= 00:00 Dakar), une tentative toutes les 15 minutes toute la journée : GitHub retarde ou
@@ -22,6 +24,10 @@ on:
         type: string
       request_id:
         description: "Identifiant de suivi de la demande depuis le tableau de bord"
+        required: false
+        type: string
+      planifie:
+        description: "1 = lancement automatique du lundi (Cloudflare) : extraire seulement si la semaine manque"
         required: false
         type: string
 
@@ -47,7 +53,7 @@ jobs:
       - id: verif
         run: |
           # Déclenchement manuel : toujours. Planifié (minuit ou relance) : seulement si la semaine manque.
-          if [ "${{ github.event_name }}" != "schedule" ]; then
+          if [ "${{ github.event_name }}" != "schedule" ] && [ "${{ github.event.inputs.planifie }}" != "1" ]; then
             echo "necessaire=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi

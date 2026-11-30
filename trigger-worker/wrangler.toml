@@ -3,6 +3,10 @@ main = "index.js"
 compatibility_date = "2026-11-10"
 workers_dev = true
 
+# Lundi 00:00 UTC (= 00:00 Dakar, sans heure d'été), puis 00:20 et 01:00 en sécurité (sans double extraction).
+[triggers]
+crons = ["0 0 * * 1", "20 0 * * 1", "0 1 * * 1"]
+
 [vars]
 ALLOWED_ORIGIN = "https://frandrone07-cmyk.github.io"
 GITHUB_OWNER = "frandrone07-cmyk"

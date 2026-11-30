@@ -118,7 +118,25 @@ async function lireStatut(request, env, origin) {
   }, 200, origin);
 }
 
+// Extraction automatique du lundi : les tâches planifiées de GitHub partent souvent avec plusieurs heures de retard à
+// minuit. Cloudflare déclenche ce Worker à l'heure exacte (lundi 00:00 UTC = 00:00 Dakar, puis 00:20 et 01:00 en
+// sécurité) ; il demande l'extraction à GitHub avec « planifie=1 » : le workflow vérifie alors que la semaine
+// manque encore (job check-week), donc jamais de double extraction.
+async function extractionPlanifiee(controller, env) {
+  const url = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/actions/workflows/${env.GITHUB_WORKFLOW}/dispatches`;
+  const quand = new Date(controller.scheduledTime || Date.now()).toISOString().slice(0, 16).replace(":", "h");
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { ...githubHeaders(env), "Content-Type": "application/json" },
+    body: JSON.stringify({ ref: env.GITHUB_REF, inputs: { request_id: `lundi-auto-${quand}`, planifie: "1" } }),
+  });
+  if (!response.ok && response.status !== 204) throw new Error(`GitHub a refusé le lancement planifié (HTTP ${response.status}).`);
+}
+
 export default {
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(extractionPlanifiee(controller, env));
+  },
   async fetch(request, env) {
     const origin = sameOrigin(request, env);
     if (!origin) return json({ message: "Origine non autorisée." }, 403, null);
