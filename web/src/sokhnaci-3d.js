@@ -282,7 +282,16 @@ async function creer(tenueInitiale) {
       pose("leftLowerArm", 0, 1.05, 0); pose("rightLowerArm", 0, -1.05, 0); pose("head", 0, 0, b * 0.25);
     }
     if (G === "hochement_tete") pose("head", 0.16 * Math.sin(t * 6), 0.05 * Math.sin(t * 0.8), 0);
-    if (s.ecoute || G === "inclinaison_ecoute") { pose("head", 0.04, 0, 0.17); pose("neck", 0.05, 0, 0.04); }
+    if (G === "inclinaison_ecoute") { pose("head", 0.04, 0, 0.17); pose("neck", 0.05, 0, 0.04); }
+    // Elle écoute (micro ouvert ou question en cours de saisie) : main droite en coupe derrière l'oreille, tête
+    // penchée vers l'interlocuteur (réglé à l'image), léger hochement pour montrer qu'elle suit.
+    const tendOreille = s.ecoute && !s.parle && !s.marche && !s.assise && !s.danse;
+    if (s.ecoute && !tendOreille) { pose("head", 0.04, 0, 0.17); pose("neck", 0.05, 0, 0.04); }
+    if (tendOreille) {
+      pose("rightUpperArm", -0.9, 0.5, -0.3); pose("rightLowerArm", 0, -2.7, 0);
+      pose("head", 0.04 + 0.03 * Math.sin(t * 1.6), 0.1, -0.2); pose("neck", 0.05, 0.03, -0.05);
+      pose("spine", 0.04, 0.03, -0.02);
+    }
     if (s.parle) {
       // Chaque mot appuyé fait un petit signe de tête et un léger mouvement du buste vers l'auditeur ;
       // avec un geste, la main accentue en même temps que la voix.
@@ -345,6 +354,7 @@ async function creer(tenueInitiale) {
     else if (["geste_ouvert", "salut_main", "geste_rassurant", "balance_mains"].includes(G)) { doigts("left", OUVERT); doigts("right", OUVERT); }
     else if (G === "mains_jointes" || s.applaudit || s.incline) { doigts("left", [0.1, 0.1, 0.12, 0.14]); doigts("right", [0.1, 0.1, 0.12, 0.14]); }
     else if (s.parle && !G) { const ouverture = 0.25 * accent; doigts(s.mainGauche ? "left" : "right", DETENDU.map((k) => Math.max(0, k - ouverture))); }
+    if (tendOreille) doigts("right", [0.35, 0.4, 0.45, 0.5]); // main en coupe derrière l'oreille
     // ----- marche -----
     if (s.marche && !s.assise) {
       const pas = Math.sin(t * 7);

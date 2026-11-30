@@ -272,6 +272,15 @@ function liaisons(racine) {
     fermerMenu(racine);
     envoyer(question);
   });
+  // Pendant qu'on lui écrit, Sokhna Ci tend l'oreille (main derrière l'oreille), puis reprend sa posture.
+  let finSaisie = null;
+  racine.querySelector("#sna-question").addEventListener("input", () => {
+    const acteur = racine.querySelector("#sna-acteur");
+    if (!acteur || acteur.classList.contains("speaking")) return;
+    acteur.classList.add("listening");
+    clearTimeout(finSaisie);
+    finSaisie = setTimeout(() => { if (etat.indicateur !== "ecoute") acteur.classList.remove("listening"); }, 1800);
+  });
   racine.querySelector("#sna-plus").addEventListener("click", () => {
     const menu = racine.querySelector("#sna-menu");
     const ouvert = menu.hidden;
@@ -777,7 +786,10 @@ function boucleScene(maintenant) {
   const libre = !acteur.classList.contains("assise") && !acteur.classList.contains("danse") && !REDUIT_MOUVEMENT;
   if ((scene.mode === "arret" || scene.mode === "expose") && parle && libre) {
     scene.mode = "expose";
-    if (Math.abs(scene.cible - scene.x) < 4) {
+    // Un geste accompagne un mot clé : elle s'arrête pour le faire face au public, puis reprend sa marche.
+    const gesteEnCours = acteur.dataset.geste && acteur.dataset.geste !== "parole";
+    if (gesteEnCours) { scene.cible = scene.x; scene.pause = Math.max(scene.pause ?? 0, 0.9); }
+    else if (Math.abs(scene.cible - scene.x) < 4) {
       scene.pause = (scene.pause ?? 1.6) - dt;
       if (scene.pause <= 0) {
         const pas = (0.25 + Math.random() * 0.35) * limite * (Math.random() < 0.5 ? -1 : 1);
