@@ -9,6 +9,8 @@ import { construireBilan, texteBilan } from "./bilan.js";
 import { effacerMiseEnAvant, mettreEnAvant } from "./mise-en-avant.js";
 import { interrogerLLM, llmDisponible, segmentsDepuisTexteIA } from "./sokhnaci-llm.js";
 import { dialogueDiapoLive, DIAPOS_LIVE } from "./tv-live.js";
+import { ajouterCibleQuestion } from "./sokhnaci-focus.js";
+import { commandeNavigation, executerNavigation } from "./sokhnaci-navigation.js";
 
 const CLE_ATTENTIVE = "sokhna-ci-tv-attentive";
 const CLE_VOIX = "sokhna-ci-tv-voix";
@@ -116,7 +118,7 @@ export function creerAssistanteTV() {
   const etat = {
     actif: false, jeton: 0, modele: null, controle: null, parle: false, fenetre: false, silenceJusqua: 0,
     segments: [], dernierTexte: "", attentive: lireStockage(CLE_ATTENTIVE, "0") === "1", voix: lireStockage(CLE_VOIX, "1") !== "0",
-    passive: null, ecouteActive: null,
+    passive: null, ecouteActive: null, suiviCibles: false,
   };
   let carte = null;
   let acteur = null;
@@ -264,14 +266,16 @@ export function creerAssistanteTV() {
     const detail = evenement.detail || {};
     if (detail.type === "phrase" && detail.index !== null && etat.parle && etat.segments[detail.index]) {
       dire(etat.segments[detail.index].affichage);
-      viser(etat.segments[detail.index]);
+      if (etat.suiviCibles) viser(etat.segments[detail.index]);
       pasPendantExpose(detail.index);
     }
   }
-  async function narrer(dialogue, jeton) {
+  async function narrer(dialogue, jeton, { suivi = false } = {}) {
     etat.segments = dialogue.segments.map((s) => ({ ...s, affichage: versAffichage(s.texte) }));
     etat.dernierTexte = etat.segments.map((s) => s.affichage).join(" ");
     etat.parle = true;
+    etat.suiviCibles = suivi;
+    if (!suivi) effacerMiseEnAvant();
     attitudeAttentive(false);
     marquer("Je présente…");
     if (acteur) acteur.dataset.emotion = dialogue.emotion || "neutre";
@@ -282,14 +286,14 @@ export function creerAssistanteTV() {
         for (const s of etat.segments) {
           if (jeton !== etat.jeton) break;
           dire(s.affichage);
-          viser(s);
+          if (suivi) viser(s);
           acteur?.classList.add("speaking");
           await attendre(Math.max(1800, s.affichage.length * 62));
           acteur?.classList.remove("speaking");
         }
       }
     } finally {
-      if (jeton === etat.jeton) { etat.parle = false; etat.silenceJusqua = Date.now() + 1500; acteur?.classList.remove("speaking"); effacerMiseEnAvant(); }
+      if (jeton === etat.jeton) { etat.parle = false; etat.suiviCibles = false; etat.silenceJusqua = Date.now() + 1500; acteur?.classList.remove("speaking"); effacerMiseEnAvant(); }
     }
     return jeton === etat.jeton;
   }
@@ -313,6 +317,11 @@ export function creerAssistanteTV() {
 
   // ---------- questions
   async function construireReponse(question) {
+    const navigation = commandeNavigation(question, etat.modele);
+    if (navigation) {
+      const dialogue = await executerNavigation(navigation);
+      return { ...dialogue, fermerApres: true };
+    }
     const entree = interpreterEntree(question, etat.modele);
     if (entree.commande) {
       return { emotion: "souriante", segments: [segment("Ici, je présente la situation. Posez-moi plutôt une question sur les résultats.", "geste_ouvert")] };
@@ -324,7 +333,7 @@ export function creerAssistanteTV() {
     }
     const segments = dialogue.segments.slice(0, 6);
     if (dialogue.visuel || dialogue.action) segments.push(segment("Pour le graphique ou le rapport complet, ouvrez l’espace Sokhna Ci AI.", "geste_ouvert"));
-    return { emotion: dialogue.emotion || "neutre", segments };
+    return ajouterCibleQuestion({ emotion: dialogue.emotion || "neutre", segments }, question, etat.modele);
   }
   async function poserQuestion(question) {
     if (!etat.actif || !etat.modele) return;
@@ -340,7 +349,8 @@ export function creerAssistanteTV() {
     try { dialogue = await construireReponse(question); } catch { dialogue = { emotion: "neutre", segments: [segment("Je n’ai pas réussi à répondre. Pouvez-vous reformuler ?", "geste_ouvert")] }; }
     if (jeton !== etat.jeton) return;
     noterEchange("reponse", dialogue.segments.map((s) => versAffichage(s.texte)).join(" "));
-    const complet = await narrer(dialogue, jeton);
+    const complet = await narrer(dialogue, jeton, { suivi: true });
+    if (complet && dialogue.fermerApres) { etat.controle?.fermer?.(); return; }
     if (complet) await fenetreQuestions(jeton, 20000, "D’autres questions ? Je vous écoute.");
   }
 

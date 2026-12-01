@@ -31,7 +31,7 @@ const pc = (v) => (v === null || v === undefined ? "non disponible" : `${nb(v)} 
 const periodeTexte = (periodes) => (periodes?.length ? `${libellePeriode(periodes[0])}${periodes.length > 1 ? ` à ${libellePeriode(periodes.at(-1))}` : ""}` : "la période choisie");
 const seg = (texte, geste = "pointer_ecran") => ({ langue: "fr", texte, geste });
 const LIBELLE = { conforme: "cible atteinte", surveiller: "proche de la cible", critique: "loin de la cible", inconnu: "sans donnée" };
-const cibleTexte = (t) => (t.cible === null || t.cible === undefined ? "sans cible" : `${t.sens === "bas" ? "au plus " : ""}${nb(t.cible)}`);
+const cibleTexte = (t) => (t.cible === null || t.cible === undefined ? "sans cible" : `${t.sens === "bas" ? "au plus " : "au moins "}${nb(t.cible)}`);
 const regionCourte = (nom) => String(nom || "").replace(/^DRS[_ ]/, "");
 
 // Indicateur FARS le plus proche de la question (mots communs), ou null.
@@ -66,7 +66,19 @@ export function reponseFars(question, donnees) {
       return { emotion: "neutre", segments: [seg(`Pour « ${ind.nom} » (${ind.programme}), la donnée n’est pas disponible dans DHIS2 sur ${periode}${ind.uid ? "" : " : cet indicateur n’est pas encore associé à DHIS2 dans l’onglet Indicateurs FARS"}.`)], sources, suggestions: ["situation des indicateurs FARS", "indicateurs FARS loin de la cible"] };
     }
     const phrases = [`« ${ind.nom} » (${ind.programme}) : réalisation ${nb(ind.valeur)} sur ${periode}${ind.trimestriel ? " (rapport trimestriel)" : ""}, pour une cible ${cibleTexte(ind)}.`];
-    if (ind.ecart !== null && ind.ecart !== undefined) phrases.push(`L’écart à la cible est de ${ind.ecart > 0 ? "+" : ""}${nb(ind.ecart)} : ${LIBELLE[ind.statut]}.`);
+    if (ind.cible !== null && ind.cible !== undefined) {
+      const difference = nb(Math.abs(ind.valeur - ind.cible));
+      const lecture = ind.sens === "bas"
+        ? ind.valeur > ind.cible
+          ? "La cible est un maximum : la réalisation dépasse la limite de " + difference + " ; elle ne respecte pas la cible (statut : " + LIBELLE[ind.statut] + ")."
+          : "La cible est un maximum : la réalisation respecte la limite ; la cible est atteinte."
+        : ind.valeur === ind.cible
+          ? "La réalisation atteint exactement le minimum requis ; la cible est atteinte."
+        : ind.valeur > ind.cible
+          ? "La cible est un minimum : la réalisation dépasse ce seuil de " + difference + " ; elle est " + LIBELLE[ind.statut] + "."
+          : "La cible est un minimum : il manque " + difference + " pour l’atteindre ; l’indicateur est " + LIBELLE[ind.statut] + ".";
+      phrases.push(lecture);
+    }
     if (ind.numerateur !== null && ind.numerateur !== undefined && ind.denominateur) phrases.push(`Calcul DHIS2 : ${nb(ind.numerateur, 0)} sur ${nb(ind.denominateur, 0)}.`);
     if (ind.variation?.sens) phrases.push(`D’un mois sur l’autre, la valeur est en ${ind.variation.sens === "hausse" ? "hausse" : ind.variation.sens === "baisse" ? "baisse" : "stabilité"} (${ind.variation.ecart > 0 ? "+" : ""}${nb(ind.variation.ecart)}).`);
     return { emotion: ind.statut === "critique" ? "preoccupee" : ind.statut === "conforme" ? "felicitations" : "neutre", segments: phrases.map((p) => seg(p)), sources, suggestions: ["situation des indicateurs FARS", `indicateurs du programme ${ind.programme}`] };

@@ -4,6 +4,7 @@ import { interpreterEntree } from "./sokhnaci-cerveau.js";
 import { avatar3dAutorise, obtenir3D } from "./sokhnaci-3d.js";
 import { gesteA, humeurPhrase, planifierGestes } from "./sokhnaci-gestes.js";
 import { creerMarcheur } from "./marche.js";
+import { ajouterCibleQuestion } from "./sokhnaci-focus.js";
 import { commandeNavigation, executerNavigation } from "./sokhnaci-navigation.js";
 import { estQuestionTempsReel } from "./sokhnaci-direct.js";
 import { effacerMiseEnAvant, mettreEnAvant } from "./mise-en-avant.js";
@@ -42,6 +43,7 @@ let segmentsLecture = [];
 // Le suivi visuel dans la page ne s'active que pour une lecture demandée (bouton Écouter, question), jamais pour
 // l'accueil automatique ; il s'arrête dès que l'utilisateur fait défiler la page lui-même.
 let suiviPage = false;
+let suiviDialogue = false;
 // Grand écran : la carte flottante devient une présentatrice en pied dans une colonne à droite (comme en mode TV).
 const ECRAN_PRESENTATRICE = window.matchMedia("(min-width: 1100px)"); // même seuil que le mode TV
 let marcheur = null;
@@ -561,7 +563,7 @@ export function lireDialogue(dialogue) {
 }
 export { arreterLecture };
 
-function parler({ suivi = true } = {}) {
+function parler({ suivi = suiviDialogue } = {}) {
   suiviPage = suivi;
   if (!voiceEnabled || !segmentsCourants.length) return;
   lire(segmentsCourants);
@@ -633,7 +635,10 @@ function humeur(model) {
   return "attentif";
 }
 
-function afficherDialogue(dialogue, humeurForcee = null, { speak = false } = {}) {
+function afficherDialogue(dialogue, humeurForcee = null, { speak = false, suivi = false } = {}) {
+  suiviDialogue = suivi;
+  suiviPage = false;
+  effacerMiseEnAvant();
   segmentsCourants = dialogue.segments.map((segment) => ({ ...segment, affichage: versAffichage(segment.texte), oral: versOral(segment.texte) }));
   currentText = segmentsCourants.map((segment) => segment.affichage).join(" ");
   const mood = humeurForcee || HUMEUR_PAR_EMOTION[dialogue.emotion] || "attentif";
@@ -650,7 +655,7 @@ function afficherDialogue(dialogue, humeurForcee = null, { speak = false } = {})
   widget.dataset.emotionGenerale = dialogue.emotion || "neutre";
   widget.querySelector(".sokhnaci-svg").setAttribute("data-mood", mood);
   widget.querySelector(".sokhnaci-state").textContent = LIBELLE_HUMEUR[mood];
-  if (speak) parler();
+  if (speak) parler({ suivi });
 }
 
 function render(model, { speak = false } = {}) {
@@ -664,7 +669,7 @@ function poserQuestion(texte) {
   // « Dirige-toi vers Évolution », « zoome sur Dakar », « vue nationale », « passe en mode TV »…
   const navigation = commandeNavigation(texte, modeleCourant);
   if (navigation) {
-    executerNavigation(navigation).then((dialogue) => afficherDialogue(dialogue, null, { speak: voiceEnabled }));
+    executerNavigation(navigation).then((dialogue) => afficherDialogue(dialogue, null, { speak: voiceEnabled, suivi: true }));
     return;
   }
   // Qualité des données et indicateurs FARS : réponse détaillée (avec tableau) dans l'espace Sokhna Ci AI.
@@ -683,7 +688,7 @@ function poserQuestion(texte) {
     return;
   }
   marcher(2200);
-  afficherDialogue(entree.dialogue, null, { speak: voiceEnabled });
+  afficherDialogue(ajouterCibleQuestion(entree.dialogue, texte, modeleCourant), null, { speak: voiceEnabled, suivi: true });
 }
 
 function message(texte, emotion = "neutre") {
@@ -814,7 +819,7 @@ export function annoncerNouvelleExtraction(model) {
   try { localStorage.setItem(CLE_SEMAINE_VUE, model.semaineCle); } catch { /* stockage facultatif */ }
   if (widget.classList.contains("fermee") || widget.classList.contains("collapsed")) ouvrirSokhnaci();
   const parler_ = voiceEnabled && navigator.userActivation?.hasBeenActive !== false;
-  afficherDialogue(situationNouvelleExtraction(model), humeur(model), { speak: parler_ });
+  afficherDialogue(situationNouvelleExtraction(model), humeur(model), { speak: parler_, suivi: false });
 }
 
 // Active ou retire la présentatrice en pied selon la largeur d'écran et l'état de la carte.
@@ -886,7 +891,7 @@ export function initSokhnaci(model) {
   });
   marcheur = creerMarcheur(widget);
   ECRAN_PRESENTATRICE.addEventListener?.("change", majPresentatrice);
-  widget.querySelector(".sokhnaci-speak").addEventListener("click", () => parler());
+  widget.querySelector(".sokhnaci-speak").addEventListener("click", () => parler({ suivi: suiviDialogue }));
   // Pages « Qualité des données » et « Indicateurs FARS » : à la fin du chargement, Sokhna Ci commente d'elle-même
   // (une fois par sélection) ; le bouton « Écouter Sokhna Ci » de la page relance le commentaire à la demande.
   const commentairesDits = new Set();
@@ -918,7 +923,7 @@ export function initSokhnaci(model) {
     voiceEnabled = !voiceEnabled;
     try { localStorage.setItem(CLE_VOIX, String(voiceEnabled)); } catch { /* stockage facultatif */ }
     majBoutonVoix(event.currentTarget);
-    if (voiceEnabled) parler(); else arreterLecture();
+    if (voiceEnabled) parler({ suivi: suiviDialogue }); else arreterLecture();
   });
   majBoutonVoix(widget.querySelector(".sokhnaci-voice"));
   widget.classList.add("entering", "walking");

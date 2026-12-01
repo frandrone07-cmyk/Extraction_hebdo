@@ -241,7 +241,7 @@ function relacher(motif, pause = 3500) {
   const restant = dureeDiapositive() - (Date.now() - debutDiapositive);
   schedule(Math.max(pause, restant));
 }
-const controleAssistante = { retenir, relacher, allerA: (id) => { const i = selectedSlides.findIndex((slide) => slide.id === id); if (i >= 0) show(i); } };
+const controleAssistante = { retenir, relacher, fermer: close, allerA: (id) => { const i = selectedSlides.findIndex((slide) => slide.id === id); if (i >= 0) show(i); } };
 function show(index, { silencieux = false } = {}) {
   if (!active) return;
   clearTimeout(mapTourTimer);

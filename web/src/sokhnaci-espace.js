@@ -408,13 +408,13 @@ async function envoyer(question) {
   const navigation = commandeNavigation(question, etat.model);
   if (navigation) {
     const dialogue = await executerNavigation(navigation);
-    repondre({ ...dialogue, sources: [], suggestions: [] });
+    repondre({ ...dialogue, sources: [], suggestions: [] }, { question: true });
     return;
   }
   // Qualité des données et indicateurs FARS : analyse des données DHIS2 en temps réel.
   if (estQuestionTempsReel(question)) {
     const dialogue = await repondreTempsReel(question);
-    if (dialogue) { repondre(dialogue); return; }
+    if (dialogue) { repondre(dialogue, { question: true }); return; }
   }
   const entree = interpreterEntree(question, etat.model);
   if (entree.commande) {
@@ -439,14 +439,15 @@ async function envoyer(question) {
       };
     }
   }
-  repondre(dialogue);
+  repondre(dialogue, { question: true });
 }
 
-function repondre(dialogue) {
+function repondre(dialogue, { question = false } = {}) {
   const acteur = document.getElementById("sna-acteur");
   if (acteur) acteur.dataset.emotion = dialogue.emotion || "neutre";
   const phrases = dialogue.segments.map((s) => versAffichage(s.texte));
-  ajouter({ role: "assistante", phrases, segments: dialogue.segments.map(({ langue, texte, geste, audio }) => ({ langue, texte, geste, audio })), sources: dialogue.sources || [], visuel: dialogue.visuel || null, suggestions: dialogue.suggestions || [], emotion: dialogue.emotion });
+  ajouter({ role: "assistante", phrases, segments: dialogue.segments.map(({ langue, texte, geste, audio }) => ({ langue, texte, geste, audio })), sources: dialogue.sources || [], visuel: dialogue.visuel || null, cibleQuestion: question && Boolean(dialogue.visuel), suggestions: dialogue.suggestions || [], emotion: dialogue.emotion });
+  if (question) etat.messages.at(-1).cibleQuestion = true;
   const index = etat.messages.length - 1;
   if (dialogue.action?.type === "rapport") {
     if (dialogue.action.format) produireRapport(dialogue.action.format);
@@ -480,9 +481,16 @@ function surlignerPhrase(index) {
   const racine = document.getElementById("sna-historique");
   if (!racine) return;
   racine.querySelectorAll(".sok-phrase.actif").forEach((e) => e.classList.remove("actif"));
+  racine.querySelectorAll(".sna-question-cible").forEach((e) => e.classList.remove("sna-question-cible"));
   const sousTitre = document.getElementById("sna-sous-titre");
   if (index === null || index === undefined || !etat.lecture) { if (sousTitre) sousTitre.textContent = ""; return; }
-  const phrase = racine.querySelector(`[data-index="${etat.lecture.index}"] .sok-phrase[data-i="${index}"]`);
+  const message = etat.messages[etat.lecture.index];
+  const article = racine.querySelector('[data-index="' + etat.lecture.index + '"]');
+  const phrase = article?.querySelector('.sok-phrase[data-i="' + index + '"]');
+  if (message?.cibleQuestion) {
+    article?.classList.add("sna-question-cible");
+    if (message.visuel) article.querySelector(".sna-visuel")?.classList.add("sna-question-cible");
+  }
   phrase?.classList.add("actif");
   // Sous-titre sur la scène : la phrase en cours, lisible sans regarder la conversation.
   if (sousTitre) sousTitre.textContent = phrase?.textContent || "";

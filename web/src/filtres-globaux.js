@@ -105,7 +105,9 @@ const echapper = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp
 
 // options : { annees: [2019…], unites: { region: [{id, nom}], district: [{id, nom, parent}] }, categories: [{id, nom, options:[{id, nom}]}] }
 export function barreFiltresHtml(etat, options) {
-  const annees = options.annees?.length ? options.annees : etat.annees;
+  const annees = options.annees?.length
+    ? [...new Set([...options.annees, ...etat.annees])].sort((a, b) => a - b)
+    : etat.annees;
   const unites = options.unites?.[etat.niveau] || [];
   const categories = options.categories || [];
   return `<section class="filtres-globaux card" aria-label="Filtres globaux">

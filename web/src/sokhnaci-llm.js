@@ -61,13 +61,15 @@ export function construireFaits(model) {
 }
 
 function nombresDans(texte) {
-  return [...String(texte).matchAll(/\d+(?:[.,]\d+)?/g)].map((m) => Number(m[0].replace(",", ".")));
+  return [...String(texte).matchAll(/(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)(?:[.,]\d+)?/g)]
+    .map((m) => Number(m[0].replace(/[ \u00a0\u202f]/g, "").replace(",", ".")));
 }
 
 // Vrai seulement si chaque nombre du texte figure (à 0,05 près) parmi les nombres des faits.
 export function chiffresVerifies(texte, faits) {
   const autorises = nombresDans(JSON.stringify(faits));
-  return nombresDans(texte).every((n) => n <= 1 || autorises.some((a) => Math.abs(a - n) <= 0.051));
+  const sansNumerotation = String(texte).replace(/^\s*(?:[-*•]|\d+[.)])\s+/gm, "");
+  return nombresDans(sansNumerotation).every((n) => autorises.some((a) => Math.abs(a - n) <= 0.051));
 }
 
 export async function interrogerLLM(question, model, { url = urlAssistante(), delaiMs = 9000 } = {}) {

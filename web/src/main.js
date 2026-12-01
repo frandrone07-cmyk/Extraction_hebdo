@@ -16,6 +16,7 @@ import {
 } from "./tabs.js";
 import { apresRenduEspace, poserDansEspace, renderEspace } from "./sokhnaci-espace.js";
 import { apresRenduFars, renderFars } from "./page-fars.js";
+import { enregistrerFiltres, filtresCourants } from "./pages-live.js";
 
 const RENDUS = {
   vue: { render: renderVue, apres: apresRenduVue },
@@ -201,6 +202,23 @@ function initTabs() {
     ongletCourant = "assistante";
     afficherOnglet("assistante");
     poserDansEspace(evenement.detail?.question || "");
+  });
+  document.addEventListener("completude:qualite-filtres", (evenement) => {
+    const commande = evenement.detail || {};
+    const filtres = filtresCourants();
+    if (commande.district?.uid) {
+      filtres.niveau = "district";
+      filtres.unites = [commande.district.uid];
+    }
+    if (commande.periode) {
+      filtres.annees = commande.periode.annees;
+      filtres.mois = commande.periode.mois;
+      filtres.periodicite = commande.periode.periodicite;
+    }
+    enregistrerFiltres(filtres);
+    ongletCourant = "qualite";
+    afficherOnglet(ongletCourant);
+    revenirAuDebutDeLOnglet();
   });
   document.querySelectorAll('[role="tab"][data-tab]').forEach((button) => {
     button.addEventListener("click", () => { ongletCourant = button.dataset.tab; afficherOnglet(ongletCourant); revenirAuDebutDeLOnglet(); });

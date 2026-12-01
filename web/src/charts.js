@@ -4,6 +4,17 @@ const CSS = {
   critique: "--critique", surveiller: "--surveiller", conforme: "--conforme",
   inconnu: "--inconnu", primaire: "--primary", secondaire: "--navy-soft",
 };
+export const PALETTES_SERIES = [
+  { id: "nature", nom: "Nature", couleurs: null },
+  { id: "ocean", nom: "Océan", couleurs: ["#0077b6", "#f77f00", "#6a4c93", "#00a896", "#d1495b", "#577590", "#90be6d", "#f9c74f"] },
+  { id: "daltonisme", nom: "Daltonisme", couleurs: ["#0072b2", "#e69f00", "#009e73", "#d55e00", "#cc79a7", "#56b4e9", "#f0e442", "#332288"] },
+  { id: "coucher-soleil", nom: "Coucher de soleil", couleurs: ["#d1495b", "#edae49", "#00798c", "#30638e", "#6a4c93", "#f28482", "#84a59d", "#f6bd60"] },
+  { id: "contraste", nom: "Contraste", couleurs: ["#003f5c", "#bc5090", "#ffa600", "#58508d", "#ff6361", "#2f4b7c", "#a05195", "#665191"] },
+];
+function couleursSeries(id) {
+  const choisie = PALETTES_SERIES.find((p) => p.id === id) || PALETTES_SERIES[0];
+  return choisie.couleurs || [color("primaire"), "#e48644", "#7b71d1", color("secondaire"), "#c2185b", "#4ba7ad", "#8d6e00", "#5c6bc0"];
+}
 
 // Texte lisible sur une couleur de fond : sombre sur les fonds clairs (ex. jaune « à surveiller »), blanc sinon.
 export function texteSur(fond) {
@@ -165,16 +176,14 @@ export function grapheBarres(id, labels, values, { horizontal = false, couleurPa
   }));
 }
 
-export function grapheLigne(id, labels, series, { filled = false, percent = true, etiquettes = false, pointOnlyTooltip = false, cible = null, libelleCible = "Cible" } = {}) {
+export function grapheLigne(id, labels, series, { filled = false, percent = true, etiquettes = false, pointOnlyTooltip = false, cible = null, libelleCible = "Cible", palette: paletteId = "nature" } = {}) {
   if (!disponible()) return;
   detruire(id);
   const canvas = document.getElementById(id);
   if (!canvas) return;
-  // Couleurs bien distinctes (pas de vert « cible atteinte » ni de rouge « loin » qui feraient croire à un statut).
-  const basePalette = [color("primaire"), "#e48644", "#7b71d1", color("secondaire"), "#c2185b", "#4ba7ad", "#8d6e00", "#5c6bc0"];
-  const palette = series.length > basePalette.length
-    ? series.map((_, index) => `hsl(${Math.round((index * 360) / series.length)} 68% 42%)`)
-    : basePalette;
+  // La couleur identifie la série sélectionnée ; le statut par rapport à la cible est expliqué séparément.
+  const basePalette = couleursSeries(paletteId);
+  const palette = series.map((_, index) => basePalette[index] || `hsl(${Math.round((index * 360) / series.length)} 68% 42%)`);
   const options = commonOptions();
   if (pointOnlyTooltip) {
     options.interaction = { mode: "nearest", intersect: true };
@@ -219,13 +228,13 @@ export function grapheLigne(id, labels, series, { filled = false, percent = true
 }
 
 // Barres groupées (une couleur par série, ex. un mois) pour comparer des unités période par période.
-export function grapheBarresGroupees(id, labels, series, { horizontal = true, pourcent = false, cible = null, libelleCible = "Cible" } = {}) {
+export function grapheBarresGroupees(id, labels, series, { horizontal = true, pourcent = false, cible = null, libelleCible = "Cible", palette: paletteId = "nature" } = {}) {
   if (!disponible()) return;
   detruire(id);
   const canvas = document.getElementById(id);
   if (!canvas) return;
-  const base = [color("primaire"), color("secondaire"), "#7b71d1", "#e48644", "#4ba7ad", "#c2185b"];
-  const palette = series.length > base.length ? series.map((_, i) => `hsl(${Math.round((i * 360) / series.length)} 62% 45%)`) : base;
+  const base = couleursSeries(paletteId);
+  const palette = series.map((_, i) => base[i] || `hsl(${Math.round((i * 360) / series.length)} 62% 45%)`);
   const options = commonOptions();
   options.indexAxis = horizontal ? "y" : "x";
   options.plugins.legend.display = true;

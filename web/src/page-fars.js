@@ -3,7 +3,7 @@
 // canevas ; chacun peut ajouter, associer ou retirer des indicateurs (choix gardé dans son navigateur).
 // Toutes les valeurs viennent de /api/analytics (dx / pe / ou) via le serveur intermédiaire ; rien n'est inventé.
 import { lireDhis2 } from "./dhis2-client.js";
-import { grapheBarres, grapheBarresGroupees, grapheLigne } from "./charts.js";
+import { grapheBarres, grapheBarresGroupees, grapheLigne, PALETTES_SERIES } from "./charts.js";
 import { dimensionOu, libellePeriode, NIVEAUX, periodePrecedente, periodesDhis2, resumeFiltres } from "./filtres-globaux.js";
 import {
   anneesDisponibles, barreFiltres, boutonsExport, chargementHtml, echapper, enteteMiseAJour, erreurHtml, exporterCsv,
@@ -27,7 +27,13 @@ let indicateursEvolution = []; // indicateurs cochés pour comparer leur évolut
 const MAX_EVOLUTION = 6;
 // Évolution : que compare-t-on (indicateurs, régions, districts), à quel pas (mois, trimestre, année), et comment
 // (courbes ou histogramme). Pour régions / districts, un seul indicateur à la fois.
-const evol = { comparer: "indicateurs", pas: "mois", type: "ligne", indicateur: null };
+function paletteFarsInitiale() {
+  try {
+    const id = localStorage.getItem("fars-palette-series");
+    return PALETTES_SERIES.some((p) => p.id === id) ? id : "nature";
+  } catch { return "nature"; }
+}
+const evol = { comparer: "indicateurs", pas: "mois", type: "barres", indicateur: null, palette: paletteFarsInitiale() };
 let evolutionPar = "ensemble"; // analyse détaillée : « ensemble » (toute la sélection) ou « unites » (une courbe par unité)
 
 export function dernieresDonneesFars() { return dernier; }
@@ -176,7 +182,7 @@ async function charger(racine, { actualiser = false } = {}) {
 
 function libelleCible(t) {
   if (t.cible === null || t.cible === undefined) return "—";
-  return `${t.sens === "bas" ? "≤ " : ""}${nombre(t.cible)}`;
+  return `${t.sens === "bas" ? "≤ " : "≥ "}${nombre(t.cible)}`;
 }
 
 function rendu(d, outils) {
@@ -276,6 +282,7 @@ function choixIndicateursEvolution(d) {
   const choisis = uidsEvolution(d);
   return `<details class="fa-evol-choix"><summary>Indicateurs comparés (${choisis.length})</summary><div class="fa-evol-liste">
     <input type="search" class="fa-evol-filtre" placeholder="Filtrer les indicateurs…" aria-label="Filtrer les indicateurs">
+    <div class="fa-evol-liste-actions"><span>Jusqu’à ${MAX_EVOLUTION} indicateurs peuvent être comparés.</span><button type="button" data-evol-selection="premiers">Sélectionner les ${MAX_EVOLUTION} premiers</button><button type="button" data-evol-selection="effacer">Effacer la sélection</button></div>
     ${groupes.map(([p, items]) => `<fieldset><legend>${echapper(p)}</legend>${items.map((t) => `<label data-nom="${echapper(sansAccents(t.nom))}"><input type="checkbox" data-evol-ind="${t.uid}" ${choisis.includes(t.uid) ? "checked" : ""}> ${echapper(t.nom)}</label>`).join("")}</fieldset>`).join("")}
   </div></details>`;
 }
@@ -287,7 +294,8 @@ function barreEvolution(d) {
   return `<div class="fa-evol-ctrl"><span class="fa-evol-lib">Comparer</span>${segment("data-evol-comparer", evol.comparer, comparer, "Comparer")}</div>
     <div class="fa-evol-ctrl" id="fa-evol-choix-ind">${choixIndicateursEvolution(d)}</div>
     <div class="fa-evol-ctrl"><span class="fa-evol-lib">Pas de temps</span>${segment("data-evol-pas", evol.pas, [["mois", "Mois"], ["trimestre", "Trimestre"], ["annee", "Année"]], "Pas de temps")}</div>
-    <div class="fa-evol-ctrl"><span class="fa-evol-lib">Graphique</span>${segment("data-evol-type", evol.type, [["ligne", "〰 Courbes"], ["barres", "▮ Histogramme"]], "Type de graphique")}</div>`;
+    <div class="fa-evol-ctrl"><span class="fa-evol-lib">Graphique</span>${segment("data-evol-type", evol.type, [["ligne", "〰 Courbes"], ["barres", "▮ Histogramme"]], "Type de graphique")}</div>
+    <label class="fa-evol-ctrl"><span class="fa-evol-lib">Palette de couleurs</span><select data-evol-palette aria-label="Palette de couleurs">${PALETTES_SERIES.map((p) => `<option value="${p.id}" ${p.id === evol.palette ? "selected" : ""}>${p.nom}</option>`).join("")}</select></label>`;
 }
 // Périodes selon le pas : les mois de la sélection, ou les trimestres / années qui les couvrent (valeurs recalculées
 // par DHIS2 sur chaque trimestre ou année entière, jamais additionnées ici).
@@ -302,8 +310,8 @@ function lireEvolution(params, cle) {
   return cacheEvolution.get(cle);
 }
 function tracerEvolution(id, labels, series, { cible = null, libelle = "", horizontal = false } = {}) {
-  if (evol.type === "barres") grapheBarresGroupees(id, labels, series, { horizontal, cible, libelleCible: libelle });
-  else grapheLigne(id, labels, series, { percent: false, pointOnlyTooltip: series.length > 1, cible, libelleCible: libelle });
+  if (evol.type === "barres") grapheBarresGroupees(id, labels, series, { horizontal, cible, libelleCible: libelle, palette: evol.palette });
+  else grapheLigne(id, labels, series, { percent: false, pointOnlyTooltip: series.length > 1, cible, libelleCible: libelle, palette: evol.palette });
 }
 function tableauValeurs(titreLigne, labels, series) {
   return `<details><summary>Voir les valeurs</summary><div class="table-scroll"><table class="fa-table-chaude"><thead><tr><th>${echapper(titreLigne)}</th>${labels.map((l) => `<th>${echapper(l)}</th>`).join("")}</tr></thead>
@@ -312,6 +320,74 @@ function tableauValeurs(titreLigne, labels, series) {
 const libelleCibleDe = (t) => (t?.cible === null || t?.cible === undefined ? "" : `Cible ${libelleCible(t)}`);
 const texteType = () => (evol.type === "barres" ? "chaque barre" : "chaque courbe");
 const notePas = () => (evol.pas === "annee" ? " Par année : valeur DHIS2 sur l’année entière, même si seuls certains mois sont cochés." : evol.pas === "trimestre" ? " Par trimestre : valeur DHIS2 sur chaque trimestre entier." : "");
+function explicationSeuil(indicateur, series = []) {
+  if (indicateur.cible === null || indicateur.cible === undefined) return "Aucun seuil n’est défini pour cet indicateur : le graphique compare les réalisations entre périodes.";
+  const cible = Number(indicateur.cible);
+  const limiteBasse = indicateur.sens === "bas";
+  const regle = limiteBasse
+    ? "Cible maximale : la réalisation doit rester à " + nombre(cible) + " ou moins (" + echapper(libelleCible(indicateur)) + ")."
+    : "Cible minimale : la réalisation doit atteindre au moins " + nombre(cible) + " (" + echapper(libelleCible(indicateur)) + ").";
+  const comptages = series.map((serie) => {
+    const valeurs = serie.data.filter((v) => v !== null && v !== undefined && Number.isFinite(Number(v))).map(Number);
+    if (!valeurs.length) return `${echapper(serie.label)} : aucune valeur disponible`;
+    const conformes = valeurs.filter((v) => statutCible(v, cible, indicateur.sens) === "conforme").length;
+    const depasses = valeurs.filter((v) => v > cible).length;
+    return limiteBasse
+      ? `${echapper(serie.label)} : ${conformes}/${valeurs.length} périodes respectent la limite, ${depasses} la dépassent`
+      : `${echapper(serie.label)} : ${conformes}/${valeurs.length} périodes atteignent la cible, ${depasses} sont au-dessus`;
+  }).join(" ; ");
+  const exemple = series.flatMap((s) => s.data).filter((v) => v !== null && v !== undefined && Number.isFinite(Number(v))).map(Number).find((v) => v > cible);
+  const interpretation = exemple === undefined ? "" : limiteBasse
+    ? " Une réalisation de " + nombre(exemple) + " dépasse la limite maximale de " + nombre(cible) + " de " + nombre(exemple - cible) + " : la cible n’est pas atteinte."
+    : " Une réalisation de " + nombre(exemple) + " dépasse le minimum requis de " + nombre(cible) + " de " + nombre(exemple - cible) + " : la cible est atteinte.";
+  return `<b>Comprendre le seuil :</b> ${regle}${interpretation}${comptages ? ` ${comptages}.` : ""}`;
+}
+const boutonCopierGraphique = (id) => `<button type="button" class="fa-copier-graphe" data-copier-graphe="${id}" title="Copier le graphique en image">Copier le graphique</button>`;
+function ajouterActionsGraphiques(zone, infos = []) {
+  zone.querySelectorAll("canvas").forEach((canvas, index) => {
+    const info = infos[index] || infos[0];
+    ajouterActionCanvas(canvas, info);
+  });
+}
+function ajouterActionCanvas(canvas, info = {}) {
+  const boite = canvas?.closest(".chartbox");
+  if (!boite) return;
+  let precedent = boite.previousElementSibling;
+  while (precedent?.matches(".fa-copier-graphe, .fa-seuil-lecture")) {
+    const aRetirer = precedent;
+    precedent = precedent.previousElementSibling;
+    aRetirer.remove();
+  }
+  const annotation = info.indicateur ? `<p class="note fa-seuil-lecture">${explicationSeuil(info.indicateur, info.series || [])}</p>` : "";
+  boite.insertAdjacentHTML("beforebegin", `${boutonCopierGraphique(canvas.id)}${annotation}`);
+}
+
+async function copierGraphique(id, bouton) {
+  const canvas = document.getElementById(id);
+  if (!canvas) return;
+  let typeCopie = "image";
+  try {
+    if (navigator.clipboard?.write && typeof ClipboardItem !== "undefined") {
+      const image = await new Promise((resolve, reject) => canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Image indisponible")), "image/png"));
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": image })]);
+    } else throw new Error("Copie d’image indisponible");
+  } catch {
+    typeCopie = "valeurs";
+    const tableau = canvas.closest(".fa-evol-fig")?.querySelector("table") || canvas.closest(".card")?.querySelector("table");
+    const graphique = typeof Chart !== "undefined" ? Chart.getChart(canvas) : null;
+    const texteGraphique = graphique ? [
+      ["Série", ...graphique.data.labels].join("\t"),
+      ...graphique.data.datasets.map((serie) => [serie.label || "Réalisation", ...serie.data.map((v) => v ?? "—")].join("\t")),
+    ].join("\n") : "";
+    const texte = texteGraphique || tableau?.innerText?.trim() || canvas.getAttribute("aria-label") || "Graphique FARS";
+    if (!navigator.clipboard?.writeText) { alert("La copie n’est pas autorisée par ce navigateur. Ouvrez la page en HTTPS pour copier le graphique."); return; }
+    try { await navigator.clipboard.writeText(texte); }
+    catch { alert("Le navigateur a refusé la copie. Vérifiez les autorisations du presse-papiers."); return; }
+  }
+  const ancien = bouton.textContent;
+  bouton.textContent = typeCopie === "image" ? "Image copiée !" : "Valeurs copiées !";
+  window.setTimeout(() => { if (bouton.isConnected) bouton.textContent = ancien; }, 1800);
+}
 
 let jetonEvolution = 0;
 async function dessinerEvolutions(d) {
@@ -342,6 +418,7 @@ async function dessinerEvolutions(d) {
         const graphes = inds.map((t) => ({ t, series: annees.map((a) => ({ label: a, data: sous.map((x) => (periodes.includes(`${a}${x}`) ? valeur(t.uid, `${a}${x}`) : null)) })) }));
         zone.innerHTML = `<p class="note fa-comp-lecture"><b>Comment lire :</b> un graphique par indicateur ; ${texteType()} de couleur est une année (${annees.join(", ")}), sur les mêmes ${evol.pas === "mois" ? "mois" : "trimestres"}. On compare ainsi directement ${evol.pas === "mois" ? "un mois" : "un trimestre"} d’une année à l’autre. Ligne en pointillés : cible.${notePas()}</p>
           <div class="fa-evol-annees">${graphes.map(({ t }, i) => `<figure class="fa-evol-fig"><figcaption><b>${echapper(t.nom)}</b><small>${echapper(t.programme)} · ${t.cible === null || t.cible === undefined ? "sans cible" : `cible ${echapper(libelleCible(t))}`}</small></figcaption><div class="chartbox"><canvas id="fa-evol-${i}" role="img" aria-label="${echapper(t.nom)} : comparaison des années ${annees.join(", ")}"></canvas></div>${tableauValeurs("Année", labels, graphes[i].series)}</figure>`).join("")}</div>`;
+        ajouterActionsGraphiques(zone, graphes.map(({ t, series }) => ({ indicateur: t, series })));
         graphes.forEach(({ t, series }, i) => tracerEvolution(`fa-evol-${i}`, labels, series, { cible: t.cible ?? null, libelle: libelleCibleDe(t) }));
         return;
       }
@@ -351,6 +428,7 @@ async function dessinerEvolutions(d) {
       const un = inds.length === 1 ? inds[0] : null;
       zone.innerHTML = `<p class="note fa-comp-lecture"><b>Comment lire :</b> ${inds.length > 1 ? `${inds.length} indicateurs comparés, ${texteType()} de couleur est un indicateur (voir la légende).${echelles ? " <b>Attention :</b> échelles différentes (nombres et taux) : comparez surtout les tendances." : ""}` : `évolution de « ${echapper(un.nom)} »${un.cible !== null && un.cible !== undefined ? ` ; ligne en pointillés : cible (${echapper(libelleCible(un))})` : ""}.`}${notePas()} Cliquez sur un nom de la légende pour masquer ou afficher une série.</p>
         <div class="chartbox fa-evol-grande"><canvas id="fa-evol-0" role="img" aria-label="Évolution comparée des indicateurs"></canvas></div>${tableauValeurs("Indicateur", labels, series)}`;
+      ajouterActionsGraphiques(zone, un ? [{ indicateur: un, series }] : []);
       tracerEvolution("fa-evol-0", labels, series, { cible: un?.cible ?? null, libelle: libelleCibleDe(un) });
       return;
     }
@@ -376,6 +454,7 @@ async function dessinerEvolutions(d) {
       zone.innerHTML = `<p class="note fa-comp-lecture"><b>Comment lire :</b> « ${echapper(t.nom)} » par ${nomSingulier} ; pour chaque ${nomSingulier}, une barre par période (couleur = période, voir la légende), pour comparer par exemple ${annees.length > 1 ? `${annees.join(" et ")}` : "les mois entre eux"}. ${majuscule(nomPluriel)} classé${nomSingulier === "région" ? "e" : ""}s selon leur dernière valeur.${cible.cible !== null ? ` Ligne en pointillés : cible (${echapper(libelleCible(t))}).` : ""}${notePas()}${conseil}</p>
         <div class="chartbox" style="height:${horizontal ? Math.max(320, unites.length * (8 * periodes.length + 10) + 90) : 380}px"><canvas id="fa-evol-0" role="img" aria-label="${echapper(t.nom)} par ${nomSingulier} et par période"></canvas></div>
         ${tableauValeurs(majuscule(nomSingulier), periodes.map(libellePeriode), unites.map((x) => ({ label: x.nom, data: periodes.map((p) => m.get(`${x.u}|${p}`) ?? null) })))}`;
+      ajouterActionsGraphiques(zone, [{ indicateur: t, series }]);
       tracerEvolution("fa-evol-0", labels, series, { ...cible, horizontal });
       return;
     }
@@ -383,6 +462,7 @@ async function dessinerEvolutions(d) {
     const series = unites.map((x) => ({ label: x.nom, data: periodes.map((p) => m.get(`${x.u}|${p}`) ?? null) }));
     zone.innerHTML = `<p class="note fa-comp-lecture"><b>Comment lire :</b> évolution de « ${echapper(t.nom)} », une courbe par ${nomSingulier} (${unites.length} ${nomPluriel}), classé${nomSingulier === "région" ? "e" : ""}s dans la légende de la plus haute à la plus basse dernière valeur. Cliquez sur un nom pour masquer ou afficher sa courbe.${cible.cible !== null ? ` Ligne en pointillés : cible (${echapper(libelleCible(t))}).` : ""}${notePas()}</p>
       <div class="chartbox fa-evol-grande"><canvas id="fa-evol-0" role="img" aria-label="${echapper(t.nom)} : une courbe par ${nomSingulier}"></canvas></div>${tableauValeurs(majuscule(nomSingulier), labels, series)}`;
+    ajouterActionsGraphiques(zone, [{ indicateur: t, series }]);
     tracerEvolution("fa-evol-0", labels, series, cible);
   } catch (erreur) { if (zone.isConnected) zone.innerHTML = erreurHtml(erreur); }
 }
@@ -411,7 +491,8 @@ async function dessinerEvolution(d, ma = generation) {
   if (evolutionPar === "ensemble") {
     const v = ind.serie.filter((x) => x !== null);
     if (lecture) lecture.innerHTML = v.length ? `<b>Comment lire :</b> réalisation de « ${echapper(ind.nom)} » mois par mois sur toute la sélection${ind.cible !== null && ind.cible !== undefined ? ` ; la ligne en pointillés marque la cible (${echapper(libelleCible(ind))})` : ""}. Première valeur : ${nombre(v[0])}, dernière : ${nombre(v.at(-1))}, plus haute : ${nombre(Math.max(...v))}, plus basse : ${nombre(Math.min(...v))}.` : `Aucune valeur sur la période pour « ${echapper(ind.nom)} ».`;
-    grapheLigne("fa-evolution", labels, [{ label: ind.nom, data: ind.serie }], { ...optionsCible, filled: true });
+    ajouterActionCanvas(document.getElementById("fa-evolution"), { indicateur: ind, series: [{ label: ind.nom, data: ind.serie }] });
+    grapheLigne("fa-evolution", labels, [{ label: ind.nom, data: ind.serie }], { ...optionsCible, filled: true, palette: evol.palette });
     return;
   }
   const ou = ouComparaison(d);
@@ -425,7 +506,9 @@ async function dessinerEvolution(d, ma = generation) {
     const derniere = (s) => [...s].reverse().find((x) => x !== null) ?? -Infinity;
     unites.sort((a, b) => derniere(b.serie) - derniere(a.serie));
     if (lecture) lecture.innerHTML = unites.length ? `<b>Comment lire :</b> une courbe par ${nomPluriel === "régions" ? "région" : "district"} (${unites.length} ${nomPluriel}), classées dans la légende de la plus haute à la plus basse dernière valeur. Cliquez sur un nom dans la légende pour masquer ou afficher sa courbe.${ind.cible !== null && ind.cible !== undefined ? ` Ligne en pointillés : cible (${echapper(libelleCible(ind))}).` : ""}` : `Aucune valeur par ${nomPluriel === "régions" ? "région" : "district"} sur la période.`;
-    grapheLigne("fa-evolution", labels, unites.map((x) => ({ label: x.nom, data: x.serie })), { ...optionsCible, pointOnlyTooltip: true });
+    const series = unites.map((x) => ({ label: x.nom, data: x.serie }));
+    ajouterActionCanvas(document.getElementById("fa-evolution"), { indicateur: ind, series });
+    grapheLigne("fa-evolution", labels, series, { ...optionsCible, pointOnlyTooltip: true, palette: evol.palette });
   } catch (erreur) { if (lecture) lecture.innerHTML = erreurHtml(erreur); }
 }
 
@@ -494,6 +577,7 @@ async function dessinerComparaison(d, ma) {
       zone.innerHTML = `${lectureComparaison(ind, lignes, noms, periodeTexte)}${legende}
         <div class="chartbox" style="height:${Math.max(220, lignes.length * 26 + 70)}px"><canvas id="fa-barres" role="img" aria-label="Réalisation de ${echapper(ind.nom)} par ${nomSingulier}, ${echapper(periodeTexte)}"></canvas></div>
         <details><summary>Voir le tableau</summary>${tableau}</details>`;
+      ajouterActionsGraphiques(zone, [{ indicateur: ind, series: [{ label: noms[1], data: lignes.map((l) => l.valeur) }] }]);
       grapheBarres("fa-barres", lignes.map((l) => l.nom), lignes.map((l) => l.valeur), { horizontal: true, pourcent: false, etiquettes: true, couleurParValeur: couleur, nomValeur: "Réalisation", ...optionsCible });
       return;
     }
@@ -510,7 +594,9 @@ async function dessinerComparaison(d, ma) {
     if (lisible) {
       zone.innerHTML = `${lecture}<div class="chartbox" style="height:${Math.max(260, lignes.length * (14 * d.periodes.length + 12) + 90)}px"><canvas id="fa-barres" role="img" aria-label="Réalisation de ${echapper(ind.nom)} par ${nomSingulier} et par mois"></canvas></div>
         <details><summary>Voir le tableau mois par mois</summary>${legende}${tableauMois}</details>`;
-      grapheBarresGroupees("fa-barres", lignes.map((l) => l.nom), d.periodes.map((pe) => ({ label: libellePeriode(pe), data: lignes.map((l) => v(l.ou, pe)) })), { horizontal: true, ...optionsCible });
+      const series = d.periodes.map((pe) => ({ label: libellePeriode(pe), data: lignes.map((l) => v(l.ou, pe)) }));
+      ajouterActionsGraphiques(zone, [{ indicateur: ind, series }]);
+      grapheBarresGroupees("fa-barres", lignes.map((l) => l.nom), series, { horizontal: true, palette: evol.palette, ...optionsCible });
     } else {
       zone.innerHTML = `${lecture}${legende}${tableauMois}`;
     }
@@ -534,16 +620,26 @@ async function dessinerDesagregation(d, ma) {
     zone.innerHTML = `<p class="note">${echapper(choisie.nom)} · ${echapper(ind.nom)}${dispo.length > 1 ? ` (autres caractéristiques disponibles dans les filtres : ${dispo.filter((c) => c !== choisie).map((c) => echapper(c.nom)).join(", ")})` : ""}</p>
       <div class="chartbox" style="height:${Math.max(200, valeurs.length * 28 + 60)}px"><canvas id="fa-desag" role="img" aria-label="Désagrégation par ${echapper(choisie.nom)}"></canvas></div>
       <ul class="ql-compteurs">${valeurs.map((v) => `<li><span>${echapper(v.nom)}</span>${v.valeur === null ? `<span class="live-nd">${NON_DISPONIBLE}</span>` : `<b>${nombre(v.valeur)}</b>`}</li>`).join("")}</ul>`;
+    ajouterActionsGraphiques(zone);
     grapheBarres("fa-desag", valeurs.map((v) => v.nom), valeurs.map((v) => v.valeur), { horizontal: true, pourcent: false, etiquettes: true });
   } catch (erreur) { if (zone.isConnected) zone.innerHTML = erreurHtml(erreur); }
 }
 
 function lignesExport(d) {
   const v = (x) => (x === null || x === undefined ? NON_DISPONIBLE : x);
-  return d.tableau.map((t) => [t.programme, t.nom, t.cible === null ? "" : `${t.sens === "bas" ? "≤ " : ""}${t.cible}`, t.uid ? v(t.valeur) : "à associer", v(t.ecart), v(t.numerateur), v(t.denominateur), libelleStatut(t)]);
+  return d.tableau.map((t) => [t.programme, t.nom, t.cible === null || t.cible === undefined ? "" : `${t.sens === "bas" ? "≤ " : "≥ "}${t.cible}`, t.uid ? v(t.valeur) : "à associer", v(t.ecart), v(t.numerateur), v(t.denominateur), libelleStatut(t)]);
 }
 
 function surChangement(e, racine) {
+  if (e.target.dataset?.evolPalette !== undefined && dernier) {
+    e.stopPropagation();
+    evol.palette = e.target.value;
+    try { localStorage.setItem("fars-palette-series", evol.palette); } catch { /* préférence de session uniquement */ }
+    dessinerEvolutions(dernier);
+    dessinerEvolution(dernier, generation);
+    dessinerComparaison(dernier, generation);
+    return;
+  }
   if (e.target.dataset?.evolUn !== undefined && dernier) { e.stopPropagation(); evol.indicateur = e.target.value; dessinerEvolutions(dernier); return; }
   if (e.target.dataset?.evolInd && dernier) {
     e.stopPropagation();
@@ -552,7 +648,7 @@ function surChangement(e, racine) {
     if (choisis.length > MAX_EVOLUTION) { e.target.checked = false; choisis = choisis.filter((u) => u !== e.target.dataset.evolInd); alert(`Au plus ${MAX_EVOLUTION} indicateurs à la fois, pour que le graphique reste lisible.`); }
     indicateursEvolution = choisis;
     const resume = document.querySelector("#fa-evolutions .fa-evol-choix summary");
-    if (resume) resume.textContent = `Indicateurs comparés (${uidsEvolution(dernier).length})`;
+    if (resume) resume.textContent = choisis.length ? `Indicateurs comparés (${choisis.length})` : "Indicateur analysé seul";
     dessinerEvolutions(dernier);
     return;
   }
@@ -570,6 +666,21 @@ function surChangement(e, racine) {
 
 function surClic(e, racine) {
   const b = e.target.closest("button");
+  if (b?.dataset.evolSelection && dernier) {
+    const cases = [...document.querySelectorAll("#fa-evolutions [data-evol-ind]")];
+    if (b.dataset.evolSelection === "effacer") cases.forEach((c) => { c.checked = false; });
+    else {
+      cases.forEach((c) => { c.checked = false; });
+      const visibles = [...document.querySelectorAll("#fa-evolutions .fa-evol-liste label[data-nom]:not([hidden]) input[data-evol-ind]")];
+      visibles.slice(0, MAX_EVOLUTION).forEach((c) => { c.checked = true; });
+    }
+    indicateursEvolution = cases.filter((c) => c.checked).map((c) => c.dataset.evolInd);
+    const resume = document.querySelector("#fa-evolutions .fa-evol-choix summary");
+    if (resume) resume.textContent = indicateursEvolution.length ? `Indicateurs comparés (${indicateursEvolution.length})` : "Indicateur analysé seul";
+    dessinerEvolutions(dernier);
+    return;
+  }
+  if (b?.dataset.copierGraphe) { copierGraphique(b.dataset.copierGraphe, b); return; }
   if (b && dernier && (b.dataset.evolComparer || b.dataset.evolPas || b.dataset.evolType)) {
     if (b.dataset.evolComparer) evol.comparer = b.dataset.evolComparer;
     if (b.dataset.evolPas) evol.pas = b.dataset.evolPas;
